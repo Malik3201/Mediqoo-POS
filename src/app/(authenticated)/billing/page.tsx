@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState, useCallback } from "react";
-import { CreditCard, DollarSign, AlertCircle, CheckCircle2, FileText, Clock, Plus, Download, Calendar, Receipt, Mail, Loader2 } from "lucide-react";
+import { CreditCard, DollarSign, AlertCircle, CheckCircle2, FileText, Clock, Plus, Download, Calendar, Receipt, Mail, Loader2, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { useDataQuery } from "@/hooks/use-data";
 import { deriveOperationalStatus, deriveBillingStatus } from "@/lib/status";
+import { buildRenewalReminderMessage } from "@/lib/renewal-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,6 +51,59 @@ export default function BillingPage() {
   const [busyLicenseVoucherId, setBusyLicenseVoucherId] = useState<string | null>(null);
   const [busyPaymentVoucherId, setBusyPaymentVoucherId] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<string | null>(null);
+  const [copiedAlertKey, setCopiedAlertKey] = useState<string | null>(null);
+
+  const handleCopyAlertReminder = useCallback(async (alertKey: string, item: any) => {
+    const message = buildRenewalReminderMessage(item, new Date());
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(message);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = message;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopiedAlertKey(alertKey);
+      toast.success("Renewal message copied to clipboard");
+      setTimeout(() => {
+        setCopiedAlertKey((prev) => (prev === alertKey ? null : prev));
+      }, 2200);
+    } catch {
+      toast.error("Failed to copy renewal message");
+    }
+  }, []);
+
+  const renderCopyReminderButton = (alertKey: string, item: any) => {
+    const isCopied = copiedAlertKey === alertKey;
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => handleCopyAlertReminder(alertKey, item)}
+        title="Copy professional renewal message for client"
+        className="h-8 px-2.5 text-xs bg-white hover:bg-neutral-50 border-slate-300 text-slate-800 shrink-0"
+      >
+        {isCopied ? (
+          <>
+            <Check className="h-3.5 w-3.5 mr-1 text-emerald-600" />
+            Copied
+          </>
+        ) : (
+          <>
+            <Copy className="h-3.5 w-3.5 mr-1" />
+            Copy Msg
+          </>
+        )}
+      </Button>
+    );
+  };
 
   const { voucherByPaymentId, voucherById, latestVoucherByLicense } = useMemo(() => {
     const byPay = new Map<string, any>();
@@ -925,11 +979,11 @@ export default function BillingPage() {
         <div className="flex flex-col gap-2">
           {/* License Expiry Alerts */}
           {expiryAlerts.map(({ item, title, desc, isExpired }: any) => (
-            <div key={`exp-${item.license.id}`} className={`flex items-center justify-between p-4 rounded-xl border shadow-sm ${
+            <div key={`exp-${item.license.id}`} className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-4 rounded-xl border shadow-sm ${
               isExpired ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"
             }`}>
-              <div className="flex items-center gap-3">
-                <AlertCircle className={`h-5 w-5 ${isExpired ? "text-red-500" : "text-amber-500"}`} />
+              <div className="flex items-center gap-3 min-w-0">
+                <AlertCircle className={`h-5 w-5 shrink-0 ${isExpired ? "text-red-500" : "text-amber-500"}`} />
                 <div>
                   <h4 className={`font-semibold ${isExpired ? "text-red-800" : "text-amber-800"}`}>
                     {title}
@@ -939,23 +993,26 @@ export default function BillingPage() {
                   </p>
                 </div>
               </div>
-              <Button 
-                size="sm" 
-                onClick={() => openPayment(item, "extend_only")} 
-                variant={isExpired ? "destructive" : "default"}
-              >
-                Manage License / Renew
-              </Button>
+              <div className="flex items-center gap-2 shrink-0">
+                {renderCopyReminderButton(`exp-${item.license.id}`, item)}
+                <Button 
+                  size="sm" 
+                  onClick={() => openPayment(item, "extend_only")} 
+                  variant={isExpired ? "destructive" : "default"}
+                >
+                  Manage License / Renew
+                </Button>
+              </div>
             </div>
           ))}
 
           {/* Payment Due Alerts */}
           {paymentAlerts.map(({ item, title, desc, isOverdue }: any) => (
-            <div key={`pay-${item.license.id}`} className={`flex items-center justify-between p-4 rounded-xl border shadow-sm ${
+            <div key={`pay-${item.license.id}`} className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-4 rounded-xl border shadow-sm ${
               isOverdue ? "bg-red-50 border-red-200" : "bg-amber-50 border-amber-200"
             }`}>
-              <div className="flex items-center gap-3">
-                <CreditCard className={`h-5 w-5 ${isOverdue ? "text-red-500" : "text-amber-500"}`} />
+              <div className="flex items-center gap-3 min-w-0">
+                <CreditCard className={`h-5 w-5 shrink-0 ${isOverdue ? "text-red-500" : "text-amber-500"}`} />
                 <div>
                   <h4 className={`font-semibold ${isOverdue ? "text-red-800" : "text-amber-800"}`}>
                     {title}
@@ -965,13 +1022,16 @@ export default function BillingPage() {
                   </p>
                 </div>
               </div>
-              <Button 
-                size="sm" 
-                onClick={() => openPayment(item, "payment_and_renew")} 
-                variant={isOverdue ? "destructive" : "default"}
-              >
-                Record Payment
-              </Button>
+              <div className="flex items-center gap-2 shrink-0">
+                {renderCopyReminderButton(`pay-${item.license.id}`, item)}
+                <Button 
+                  size="sm" 
+                  onClick={() => openPayment(item, "payment_and_renew")} 
+                  variant={isOverdue ? "destructive" : "default"}
+                >
+                  Record Payment
+                </Button>
+              </div>
             </div>
           ))}
         </div>
