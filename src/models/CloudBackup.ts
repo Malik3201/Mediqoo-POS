@@ -28,6 +28,22 @@ export interface ICloudBackup extends Document {
   pinned_by?: string;
   pinned_reason?: string;
   restore_active_until?: Date;
+  verification_status?: "pending" | "verified" | "quarantined" | "rejected";
+  verified_at?: Date;
+  anomaly_flags?: string[];
+  anomaly_reason?: string;
+  retention_tier?: "recent" | "daily" | "weekly" | "pinned" | "quarantined";
+  idempotency_key?: string;
+  manifest_summary?: {
+    total_records?: number;
+    products?: number;
+    invoices?: number;
+    purchases?: number;
+    customers?: number;
+    khata_payments?: number;
+    snapshot_checksum?: string;
+    authorized_reset?: boolean;
+  };
 }
 
 const CloudBackupSchema = new Schema<ICloudBackup>(
@@ -66,6 +82,29 @@ const CloudBackupSchema = new Schema<ICloudBackup>(
     pinned_by: { type: String },
     pinned_reason: { type: String },
     restore_active_until: { type: Date },
+    verification_status: {
+      type: String,
+      enum: ["pending", "verified", "quarantined", "rejected"],
+      default: "pending",
+    },
+    verified_at: { type: Date },
+    anomaly_flags: { type: [String], default: undefined },
+    anomaly_reason: { type: String },
+    retention_tier: {
+      type: String,
+      enum: ["recent", "daily", "weekly", "pinned", "quarantined"],
+    },
+    idempotency_key: { type: String },
+    manifest_summary: {
+      total_records: { type: Number },
+      products: { type: Number },
+      invoices: { type: Number },
+      purchases: { type: Number },
+      customers: { type: Number },
+      khata_payments: { type: Number },
+      snapshot_checksum: { type: String },
+      authorized_reset: { type: Boolean },
+    },
   },
   {
     timestamps: false,

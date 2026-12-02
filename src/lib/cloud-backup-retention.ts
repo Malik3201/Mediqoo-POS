@@ -3,6 +3,21 @@ import CloudBackup from "@/models/CloudBackup";
 import AuditLog from "@/models/AuditLog";
 import { S3Client, DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getStorageConfig } from "@/lib/storage/config";
+import {
+  evaluateServerBackupAnomaly,
+  planTieredBackupRetention,
+  type RetentionBackupRecord,
+  type ServerBackupAnomalyResult,
+  type TieredRetentionPlan,
+} from "@/lib/cloud-backup-policy";
+
+export {
+  evaluateServerBackupAnomaly,
+  planTieredBackupRetention,
+  type RetentionBackupRecord,
+  type ServerBackupAnomalyResult,
+  type TieredRetentionPlan,
+};
 
 const MIN_VALID_BACKUP_BYTES = 64;
 
@@ -30,11 +45,9 @@ async function verifyObjectInR2(s3: S3Client, bucket: string, key: string): Prom
 }
 
 /**
- * Enforces cloud backup retention for a specific license.
- * - Always retains at least the newest `backup_min_verified_retained` (minimum 2) independently verified recoverable backups in R2.
- * - Never deletes pinned backups or backups with active restore locks.
- * - Optionally retains up to `backup_rolling_auto_retained` additional automatic backups within the rolling window.
- * - If a pharmacy has fewer than 2 verified backups in R2, preserves all available copies.
+ * Enforces tiered cloud backup retention for a specific license (5 recent + 7 daily + 4 weekly).
+ * Independently verifies R2 objects before permitting any deletion, protects pinned/restore-active
+ * backups, and guarantees quarantined snapshots NEVER evict verified healthy recovery points.
  */
 export async function enforceBackupRetention(
   licenseId: string,
@@ -42,19 +55,15 @@ export async function enforceBackupRetention(
 ): Promise<{ kept: number; deleted: number; errors: number }> {
   await connectToDatabase();
   const config = await getStorageConfig();
-  const minVerified = Math.max(2, config.backup_min_verified_retained);
-  const rollingAutoLimit = Math.max(0, config.backup_rolling_auto_retained);
-  const rollingCutoffMs = Date.now() - config.backup_rolling_window_days * 86400_000;
 
-  // Find all active uploaded backups for this license, newest first
-  const backups = await CloudBackup.find({
+  const backups = (await CloudBackup.find({
     license_id: licenseId,
     status: "uploaded",
   })
     .sort({ uploaded_at: -1, created_at: -1 })
-    .lean();
+    .lean()) as unknown as RetentionBackupRecord[];
 
-  if (backups.length <= minVerified) {
+  if (backups.length <= 2) {
     return { kept: backups.length, deleted: 0, errors: 0 };
   }
 
@@ -64,63 +73,35 @@ export async function enforceBackupRetention(
     return { kept: backups.length, deleted: 0, errors: 0 };
   }
 
-  // Verify the protected recovery set in R2 first
-  const verifiedTop: any[] = [];
-  const candidatesAfterTop: any[] = [];
-
-  for (const b of backups) {
-    if (verifiedTop.length < minVerified) {
-      const ok = b.object_key ? await verifyObjectInR2(s3, bucketName, b.object_key) : false;
-      if (ok) {
-        verifiedTop.push(b);
-      } else {
-        // Unverified / missing in R2 does NOT count toward the 2 required verified backups
-        candidatesAfterTop.push(b);
-      }
-    } else {
-      candidatesAfterTop.push(b);
+  const healthyCandidates = backups.filter(
+    (b) => b.verification_status !== "quarantined" && b.verification_status !== "rejected"
+  );
+  let r2VerifiedHealthyCount = 0;
+  for (const b of healthyCandidates) {
+    if (b.object_key && (await verifyObjectInR2(s3, bucketName, b.object_key))) {
+      r2VerifiedHealthyCount++;
+      if (r2VerifiedHealthyCount >= 2) break;
     }
   }
-
-  // Critical safety rule: If fewer than 2 verified recoverable backups exist in R2, preserve all valid copies!
-  if (verifiedTop.length < 2) {
+  if (r2VerifiedHealthyCount < 2) {
     return { kept: backups.length, deleted: 0, errors: 0 };
   }
 
-  const nowMs = Date.now();
-  let rollingKept = 0;
-  const toKeep: any[] = [...verifiedTop];
-  const toDelete: any[] = [];
+  const plan = planTieredBackupRetention(backups, config, Date.now());
 
-  for (const b of candidatesAfterTop) {
-    const isPinned = Boolean((b as any).pinned);
-    const isRestoreActive = Boolean(
-      (b as any).restore_active_until && new Date((b as any).restore_active_until).getTime() > nowMs
-    );
-    const bTimeMs = new Date(b.uploaded_at || b.created_at || 0).getTime();
-
-    if (isPinned || isRestoreActive) {
-      toKeep.push(b);
-      continue;
+  for (const entry of plan.keep) {
+    if ((entry.backup as any).retention_tier !== entry.tier) {
+      await CloudBackup.updateOne(
+        { id: entry.backup.id },
+        { $set: { retention_tier: entry.tier } }
+      ).catch(() => {});
     }
-
-    if (
-      b.backup_type !== "manual" &&
-      rollingKept < rollingAutoLimit &&
-      bTimeMs >= rollingCutoffMs
-    ) {
-      rollingKept++;
-      toKeep.push(b);
-      continue;
-    }
-
-    toDelete.push(b);
   }
 
   let deletedCount = 0;
   let errorCount = 0;
 
-  for (const oldBackup of toDelete) {
+  for (const oldBackup of plan.deleteList) {
     try {
       if (oldBackup.object_key) {
         try {
@@ -136,7 +117,7 @@ export async function enforceBackupRetention(
             s3Err?.message || s3Err
           );
           errorCount++;
-          continue; // Do not mark deleted if R2 deletion threw an error
+          continue;
         }
       }
 
@@ -162,7 +143,7 @@ export async function enforceBackupRetention(
             size_bytes: oldBackup.size_bytes,
             created_at: oldBackup.created_at,
             uploaded_at: oldBackup.uploaded_at,
-            reason: `Retention policy enforced (${verifiedTop.length} verified backups kept)`,
+            reason: `Tiered retention policy enforced (${plan.keep.length} recovery points kept)`,
           },
         });
       } catch (auditErr) {
@@ -176,15 +157,32 @@ export async function enforceBackupRetention(
     }
   }
 
+  try {
+    const staleCutoff = new Date(Date.now() - config.backup_abandoned_upload_hours * 3600_000);
+    await CloudBackup.updateMany(
+      {
+        license_id: licenseId,
+        status: "pending_upload",
+        created_at: { $lt: staleCutoff },
+      },
+      {
+        $set: {
+          status: "failed",
+          failure_reason: "Upload session expired before completion",
+        },
+      }
+    );
+  } catch {}
+
   return {
-    kept: toKeep.length,
+    kept: plan.keep.length,
     deleted: deletedCount,
     errors: errorCount,
   };
 }
 
 /**
- * Maintenance job: Runs retention cleanup across ALL licenses.
+ * Maintenance job: Runs tiered retention cleanup across ALL licenses.
  */
 export async function cleanupAllLicensesBackups(): Promise<{
   licensesProcessed: number;

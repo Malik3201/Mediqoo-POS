@@ -47,13 +47,15 @@ export async function POST(req: NextRequest) {
       checksum_sha256,
       terminal_role,
       terminal_number,
+      idempotency_key,
+      manifest_summary,
     } = body;
 
     if (!license_key || !machine_id) {
       return NextResponse.json({ error: "missing_credentials" }, { status: 400, headers: CORS });
     }
 
-    if (!size_bytes || typeof size_bytes !== "number") {
+    if (!size_bytes || typeof size_bytes !== "number" || !Number.isFinite(size_bytes) || size_bytes < 64) {
       return NextResponse.json({ error: "missing_size" }, { status: 400, headers: CORS });
     }
 
@@ -69,6 +71,36 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "invalid_format_metadata" }, { status: 400, headers: CORS });
     }
 
+    // Strict checksum format validation if supplied (64-char hex SHA-256)
+    const sanitizedChecksum =
+      typeof checksum_sha256 === "string" && /^[a-f0-9]{64}$/i.test(checksum_sha256.trim())
+        ? checksum_sha256.trim().toLowerCase()
+        : undefined;
+
+    // Strictly whitelist non-PII numeric manifest summary fields
+    let sanitizedManifestSummary: Record<string, any> | undefined;
+    if (manifest_summary && typeof manifest_summary === "object") {
+      const numOrUndef = (v: unknown) =>
+        typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : undefined;
+      sanitizedManifestSummary = {
+        ...(numOrUndef(manifest_summary.total_records) !== undefined ? { total_records: numOrUndef(manifest_summary.total_records) } : {}),
+        ...(numOrUndef(manifest_summary.products) !== undefined ? { products: numOrUndef(manifest_summary.products) } : {}),
+        ...(numOrUndef(manifest_summary.invoices) !== undefined ? { invoices: numOrUndef(manifest_summary.invoices) } : {}),
+        ...(numOrUndef(manifest_summary.purchases) !== undefined ? { purchases: numOrUndef(manifest_summary.purchases) } : {}),
+        ...(numOrUndef(manifest_summary.customers) !== undefined ? { customers: numOrUndef(manifest_summary.customers) } : {}),
+        ...(numOrUndef(manifest_summary.khata_payments) !== undefined ? { khata_payments: numOrUndef(manifest_summary.khata_payments) } : {}),
+        ...(typeof manifest_summary.snapshot_checksum === "string" && /^[a-f0-9]{64}$/i.test(manifest_summary.snapshot_checksum)
+          ? { snapshot_checksum: manifest_summary.snapshot_checksum.toLowerCase() }
+          : {}),
+        ...(typeof manifest_summary.authorized_reset === "boolean" ? { authorized_reset: manifest_summary.authorized_reset } : {}),
+      };
+    }
+
+    const sanitizedIdemKey =
+      typeof idempotency_key === "string" && idempotency_key.trim().length >= 8
+        ? idempotency_key.trim().slice(0, 80)
+        : undefined;
+
     await connectToDatabase();
 
     // 1. Authorize POS
@@ -80,6 +112,14 @@ export async function POST(req: NextRequest) {
     const seat = await LicenseSeat.findOne({ license_id: license.id, machine_id }).lean();
     if (!seat) {
       return NextResponse.json({ error: "unregistered_machine" }, { status: 401, headers: CORS });
+    }
+
+    // Security & Multi-seat Authority Guard: Peer/client seats cannot create cloud backup sessions
+    if (seat.role === "client") {
+      return NextResponse.json(
+        { error: "main_terminal_required", message: "Only the Main POS terminal is authorized to upload cloud backups." },
+        { status: 403, headers: CORS }
+      );
     }
 
     // Silently update seat heartbeat and geolocation during backup upload
@@ -133,14 +173,70 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Determine object key
-    // backups/<client_id>/<license_id>/<uuid>.aivrabak
-    // (We'll generate the UUID inside CloudBackup schema but we can generate it now to use as object_key)
+    // 4. Rate-limit abusive non-manual bursts per license (prevents broken loops flooding R2/DB)
+    if (backup_type !== "manual") {
+      const oneHourAgo = new Date(Date.now() - 60 * 60_000);
+      const recentCount = await CloudBackup.countDocuments({
+        license_id: license.id,
+        created_at: { $gte: oneHourAgo },
+      });
+      if (recentCount >= 20) {
+        return NextResponse.json(
+          { error: "rate_limited", message: "Too many automated backup upload sessions in the past hour." },
+          { status: 429, headers: CORS }
+        );
+      }
+    }
+
+    const s3 = new S3Client({
+      region: "auto",
+      endpoint: process.env.R2_ENDPOINT,
+      credentials: {
+        accessKeyId: process.env.R2_ACCESS_KEY_ID || "",
+        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
+      },
+    });
+
+    // 4b. Safe idempotent retry reuse: if a matching pending upload session exists from the last 25 min,
+    // re-sign a fresh presigned URL for that SAME backup_id instead of spawning duplicate pending rows!
+    if (sanitizedIdemKey && sanitizedChecksum) {
+      const cutoff = new Date(Date.now() - 25 * 60_000);
+      const existingPending = await CloudBackup.findOne({
+        license_id: license.id,
+        client_id: license.client_id,
+        idempotency_key: sanitizedIdemKey,
+        checksum_sha256: sanitizedChecksum,
+        status: "pending_upload",
+        created_at: { $gte: cutoff },
+      }).lean();
+
+      if (existingPending && existingPending.object_key) {
+        const reuseCmd = new PutObjectCommand({
+          Bucket: process.env.R2_BUCKET_NAME,
+          Key: existingPending.object_key,
+          ContentType: "application/octet-stream",
+          Metadata: { "client-sha256": sanitizedChecksum },
+        });
+        const uploadUrl = await getSignedUrl(s3, reuseCmd, { expiresIn: PRESIGNED_URL_EXPIRES_IN });
+        return NextResponse.json(
+          {
+            ok: true,
+            reused_session: true,
+            backup_id: existingPending.id,
+            upload_url: uploadUrl,
+            expires_at: new Date(Date.now() + PRESIGNED_URL_EXPIRES_IN * 1000).toISOString(),
+          },
+          { headers: CORS }
+        );
+      }
+    }
+
+    // 5. Determine object key strictly from authenticated server license/client IDs (never client-controlled paths)
     const crypto = require("crypto");
     const backupId = crypto.randomUUID();
     const objectKey = `backups/${license.client_id}/${license.id}/${backupId}.aivrabak`;
 
-    // 5. Check if scheduled idempotency applies
+    // 6. Check if scheduled idempotency applies
     if (backup_type !== "manual" && period_key) {
       const existing = await CloudBackup.findOne({
         license_id: license.id,
@@ -153,7 +249,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 6. Create Pending Metadata Record
+    // 7. Create Pending Metadata Record
+    const normalizedRole = terminal_role === "child" ? "child" : "main";
     const backupRecord = await CloudBackup.create({
       id: backupId,
       client_id: license.client_id,
@@ -161,36 +258,29 @@ export async function POST(req: NextRequest) {
       backup_type,
       period_key: period_key || null,
       status: "pending_upload",
+      verification_status: "pending",
       object_key: objectKey,
-      original_filename: String(original_filename).slice(0, 200), // sanitize length
+      original_filename: String(original_filename).slice(0, 200),
       format,
       backup_version,
       app_version,
       schema_version,
       created_at: new Date(),
       size_bytes,
-      checksum_sha256,
-      terminal_role,
+      checksum_sha256: sanitizedChecksum,
+      terminal_role: normalizedRole,
       terminal_number,
       source_created_at: source_created_at ? new Date(source_created_at) : undefined,
+      ...(sanitizedIdemKey ? { idempotency_key: sanitizedIdemKey } : {}),
+      ...(sanitizedManifestSummary ? { manifest_summary: sanitizedManifestSummary } : {}),
     });
 
-    // 7. Generate Signed PUT URL
-    const s3 = new S3Client({
-      region: "auto",
-      endpoint: process.env.R2_ENDPOINT,
-      credentials: {
-        accessKeyId: process.env.R2_ACCESS_KEY_ID || "",
-        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || "",
-      },
-    });
-
+    // 8. Generate Signed PUT URL
     const command = new PutObjectCommand({
       Bucket: process.env.R2_BUCKET_NAME,
       Key: objectKey,
       ContentType: "application/octet-stream",
-      // Include checksum as custom metadata if client provides it
-      ...(checksum_sha256 ? { Metadata: { "client-sha256": checksum_sha256 } } : {})
+      ...(sanitizedChecksum ? { Metadata: { "client-sha256": sanitizedChecksum } } : {}),
     });
 
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn: PRESIGNED_URL_EXPIRES_IN });

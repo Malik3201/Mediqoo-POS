@@ -22,6 +22,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Backup not found or unavailable" }, { status: 404 });
     }
 
+    // Verify object path belongs strictly to this pharmacy's client_id & license_id
+    const expectedPrefix = `backups/${user.client_id}/${backup.license_id}/`;
+    if (!String(backup.object_key || "").startsWith(expectedPrefix)) {
+      return NextResponse.json({ error: "Invalid backup object scope" }, { status: 403 });
+    }
+
     // Resolve project name for safe filename
     const license = await License.findOne({ id: backup.license_id }).lean();
     const Project = require("@/models/Project").default;

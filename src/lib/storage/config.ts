@@ -12,9 +12,15 @@ export interface StorageConfig {
   /** Critical usage threshold percentage (default: 95%). */
   critical_threshold_pct: number;
 
-  /** Minimum independently verified recoverable backups retained per pharmacy (default: 2, minimum: 2). */
+  /** Minimum independently verified recent backups retained per pharmacy (default: 5, minimum: 2). */
   backup_min_verified_retained: number;
-  /** Additional recent automatic backups retained within rolling window (default: 0 to honor existing 2-backup policy; configurable up to 3+). */
+  /** Number of daily end-of-day verified recovery points retained per pharmacy (default: 7). */
+  backup_daily_retained: number;
+  /** Number of weekly verified recovery points retained per pharmacy (default: 4). */
+  backup_weekly_retained: number;
+  /** Percentage drop in size or critical record counts that triggers anomaly quarantine (default: 50%). */
+  backup_shrink_drop_threshold_pct: number;
+  /** Additional recent automatic backups retained within rolling window (legacy compatibility field). */
   backup_rolling_auto_retained: number;
   /** Rolling window in days for additional automatic backups (default: 7 days). */
   backup_rolling_window_days: number;
@@ -46,7 +52,10 @@ export const DEFAULT_STORAGE_CONFIG: StorageConfig = {
   warning_threshold_pct: 70,
   high_threshold_pct: 85,
   critical_threshold_pct: 95,
-  backup_min_verified_retained: 2,
+  backup_min_verified_retained: 5,
+  backup_daily_retained: 7,
+  backup_weekly_retained: 4,
+  backup_shrink_drop_threshold_pct: 50,
   backup_rolling_auto_retained: 0,
   backup_rolling_window_days: 7,
   backup_abandoned_upload_hours: 24,
@@ -68,8 +77,11 @@ export function sanitizeStorageConfig(raw: Partial<StorageConfig> = {}): Storage
     warning_threshold_pct: Math.min(95, Math.max(10, Number(merged.warning_threshold_pct) || 70)),
     high_threshold_pct: Math.min(98, Math.max(20, Number(merged.high_threshold_pct) || 85)),
     critical_threshold_pct: Math.min(100, Math.max(50, Number(merged.critical_threshold_pct) || 95)),
-    // Never allow reducing below 2 verified backups per pharmacy
-    backup_min_verified_retained: Math.max(2, Math.min(10, Math.floor(Number(merged.backup_min_verified_retained) || 2))),
+    // Never allow reducing below 2 verified backups per pharmacy; target 5 recent + 7 daily + 4 weekly
+    backup_min_verified_retained: Math.max(2, Math.min(15, Math.floor(Number(merged.backup_min_verified_retained) || 5))),
+    backup_daily_retained: Math.max(0, Math.min(30, Math.floor(Number(merged.backup_daily_retained ?? 7)))),
+    backup_weekly_retained: Math.max(0, Math.min(16, Math.floor(Number(merged.backup_weekly_retained ?? 4)))),
+    backup_shrink_drop_threshold_pct: Math.max(20, Math.min(90, Math.floor(Number(merged.backup_shrink_drop_threshold_pct ?? 50)))),
     backup_rolling_auto_retained: Math.max(0, Math.min(10, Math.floor(Number(merged.backup_rolling_auto_retained) ?? 0))),
     backup_rolling_window_days: Math.max(1, Math.min(30, Math.floor(Number(merged.backup_rolling_window_days) || 7))),
     backup_abandoned_upload_hours: Math.max(2, Math.min(168, Number(merged.backup_abandoned_upload_hours) || 24)),

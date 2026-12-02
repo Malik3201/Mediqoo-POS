@@ -61,15 +61,16 @@ export async function GET(req: NextRequest) {
       const proj = lic ? projects.find((p: any) => p.id === lic.project_id) : null;
       return {
         ...b,
+        verification_status: b.verification_status || "verified",
         _project_name: proj ? (proj as any).name : "Unknown Location",
       };
     });
 
-    // Enforce 2 newest backups per license for clean portal view
+    // Return up to 18 tiered recovery points per license (5 recent + 7 daily + 4 weekly + up to 2 quarantined/pinned)
     const byLicense = new Map<string, any[]>();
     for (const b of enriched) {
       const list = byLicense.get(b.license_id) || [];
-      if (list.length < 2) {
+      if (list.length < 18) {
         list.push(b);
         byLicense.set(b.license_id, list);
       }

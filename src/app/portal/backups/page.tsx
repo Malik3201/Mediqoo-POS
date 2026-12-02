@@ -35,6 +35,9 @@ interface Backup {
   size_bytes: number;
   app_version: string;
   status: string;
+  verification_status?: "pending" | "verified" | "quarantined" | "rejected";
+  retention_tier?: "recent" | "daily" | "weekly" | "pinned" | "quarantined";
+  anomaly_reason?: string | null;
 }
 
 export default function PortalBackupsPage() {
@@ -96,9 +99,12 @@ export default function PortalBackupsPage() {
     }
   };
 
-  const latestBackup = backups[0] || null;
-  const previousBackup = backups[1] || null;
-  const hasBackups = backups.length > 0;
+  const verifiedBackups = backups.filter((b) => b.verification_status !== "quarantined" && b.verification_status !== "rejected");
+  const quarantinedBackups = backups.filter((b) => b.verification_status === "quarantined");
+  const latestBackup = verifiedBackups[0] || null;
+  const previousBackup = verifiedBackups[1] || null;
+  const olderRecoveryPoints = verifiedBackups.slice(2);
+  const hasBackups = verifiedBackups.length > 0;
 
   return (
     <div className="space-y-4 sm:space-y-5 max-w-5xl animate-portal-in">
@@ -121,30 +127,36 @@ export default function PortalBackupsPage() {
         </div>
       )}
 
-      {/* Retention Policy Banner */}
+      {/* Quarantined Backup Alert (Section 32: Never present damaged backups as normal healthy backups) */}
+      {quarantinedBackups.length > 0 && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs sm:text-sm text-amber-900 flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">
+              {quarantinedBackups.length} Backup{quarantinedBackups.length === 1 ? "" : "s"} Flagged — Needs Review
+            </p>
+            <p className="text-xs leading-relaxed text-amber-800">
+              {quarantinedBackups[0].anomaly_reason ||
+                "An unexpected reduction in stored records was detected. Your earlier verified healthy backups have been automatically protected and were not deleted."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Tiered Retention Policy Banner */}
       <div className="rounded-2xl border border-slate-200/90 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[#009A4D] flex items-center justify-center shrink-0">
             <HardDrive className="h-4 w-4" />
           </div>
           <div className="text-xs text-slate-600 leading-relaxed">
-            <strong className="text-slate-900 block sm:inline">Rolling 2-Snapshot Retention: </strong>
-            Only the newest 2 encrypted recovery archives are kept in cloud storage; older snapshots rotate automatically.
+            <strong className="text-slate-900 block sm:inline">Tiered Disaster Recovery Retention: </strong>
+            Up to 5 recent, 7 daily, and 4 weekly verified recovery points are protected automatically. Suspicious snapshots cannot overwrite healthy backups.
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <div className="flex items-center gap-1">
-            {[0, 1].map((slot) => (
-              <span
-                key={slot}
-                className={`w-6 h-2 rounded-full ${
-                  backups[slot] ? "bg-[#009A4D]" : "bg-slate-200"
-                }`}
-              />
-            ))}
-          </div>
-          <span className="text-xs font-extrabold text-slate-900 tabular-nums">
-            {backups.length} / 2 Slots
+          <span className="text-xs font-extrabold text-slate-900 tabular-nums bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1">
+            {verifiedBackups.length} Verified Recovery {verifiedBackups.length === 1 ? "Point" : "Points"}
           </span>
         </div>
       </div>
@@ -316,6 +328,52 @@ export default function PortalBackupsPage() {
             </PortalSectionCard>
           )}
         </div>
+      )}
+
+      {!loading && olderRecoveryPoints.length > 0 && (
+        <PortalSectionCard className="overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-900">Additional Verified Recovery Points</h3>
+              <p className="text-xs text-slate-500">Recent, daily, and weekly historical snapshots retained for disaster recovery</p>
+            </div>
+            <span className="text-xs font-bold text-slate-600">{olderRecoveryPoints.length} points</span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {olderRecoveryPoints.map((b) => (
+              <div key={b.id} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                  <div>
+                    <p className="font-bold text-slate-900 tabular-nums">
+                      {b.uploaded_at
+                        ? format(new Date(b.uploaded_at), "dd/MM/yyyy hh:mm a")
+                        : format(new Date(b.created_at), "dd/MM/yyyy hh:mm a")}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {b._project_name} · {b.size_bytes ? formatBytes(b.size_bytes) : "—"} · v{b.app_version || "1.7.x"}
+                      {b.retention_tier ? ` · ${b.retention_tier}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <PortalActionButton
+                  variant="secondary"
+                  size="sm"
+                  loading={downloadingId === b.id}
+                  icon={<Download className="h-3.5 w-3.5" />}
+                  onClick={() =>
+                    setPendingDownload({
+                      id: b.id,
+                      label: `Verified Backup (${format(new Date(b.uploaded_at || b.created_at), "dd/MM/yyyy hh:mm a")})`,
+                    })
+                  }
+                >
+                  Download
+                </PortalActionButton>
+              </div>
+            ))}
+          </div>
+        </PortalSectionCard>
       )}
 
       <PortalConfirmModal
