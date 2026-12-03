@@ -8,6 +8,7 @@ export interface IRelease extends Document {
   min_version?: string;
   rollout_type: string;
   target_client_ids?: string[];
+  target_license_ids?: string[];
   is_prerelease?: boolean;
   disabled?: boolean;
   app_type?: "windows-pos" | "android-pos";
@@ -52,6 +53,7 @@ const ReleaseSchema = new Schema<IRelease>(
     min_version: { type: String },
     rollout_type: { type: String, default: "all" },
     target_client_ids: { type: [String], default: [] },
+    target_license_ids: { type: [String], default: [] },
     is_prerelease: { type: Boolean, default: false },
     disabled: { type: Boolean, default: false },
     app_type: {

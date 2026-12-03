@@ -708,7 +708,9 @@ export function classifyStorageInventory(input: {
 
       const rank = releaseRankById.get(rel.id);
       const keepStable = Math.max(2, config.release_keep_stable_count);
-      const isTargeted = rel.rollout_type === "specific" && (rel.target_client_ids?.length || 0) > 0;
+      const isTargeted =
+        rel.rollout_type === "specific" &&
+        ((rel.target_client_ids?.length || 0) > 0 || (rel.target_license_ids?.length || 0) > 0);
       const isRecentDraft = rel.status === "draft" && objAgeMs < 7 * 86400_000;
       const isProtectedRelease =
         Boolean(rel.protected) ||

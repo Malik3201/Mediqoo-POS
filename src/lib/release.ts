@@ -37,9 +37,15 @@ export function cmpVer(a: string, b: string): number {
 
 /**
  * Returns the latest applicable Windows POS "hot" release for an installed version
- * and optionally target client id. Android releases are strictly excluded.
+ * and optional pilot cohort (`clientId` or `licenseId`).
+ * Enforces `min_version` floor, `status === "published"`, non-disabled flag,
+ * and strict Windows POS scope (Android releases are excluded).
  */
-export async function getLatestPublishedHotRelease(currentVersion: string, clientId?: string) {
+export async function getLatestPublishedHotRelease(
+  currentVersion: string,
+  clientId?: string,
+  licenseId?: string
+) {
   const releases = await Release.find({
     status: "published",
     release_type: "hot",
@@ -52,9 +58,15 @@ export async function getLatestPublishedHotRelease(currentVersion: string, clien
   releases.sort((a: any, b: any) => cmpVer(b.version, a.version));
 
   const applicable = releases.find((r: any) => {
+    if (r.min_version && cmpVer(currentVersion, r.min_version) < 0) {
+      return false;
+    }
     if (r.rollout_type === "specific") {
-      const targets: string[] = r.target_client_ids ?? [];
-      if (!clientId || !targets.includes(clientId)) return false;
+      const targetClients: string[] = Array.isArray(r.target_client_ids) ? r.target_client_ids : [];
+      const targetLicenses: string[] = Array.isArray(r.target_license_ids) ? r.target_license_ids : [];
+      const matchedClient = Boolean(clientId && targetClients.includes(clientId));
+      const matchedLicense = Boolean(licenseId && targetLicenses.includes(licenseId));
+      if (!matchedClient && !matchedLicense) return false;
     }
     return cmpVer(r.version, currentVersion) > 0;
   });

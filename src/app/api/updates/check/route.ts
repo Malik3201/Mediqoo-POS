@@ -28,7 +28,11 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const latestRelease = await getLatestPublishedHotRelease(version, license?.client_id);
+    const latestRelease = await getLatestPublishedHotRelease(
+      version,
+      license?.client_id,
+      license?.id
+    );
 
     console.log("Update Check", JSON.stringify({
       installed_version: version,

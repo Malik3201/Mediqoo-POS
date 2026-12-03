@@ -59,8 +59,8 @@ export async function POST(req: NextRequest) {
       // Non-critical
     }
 
-    // Latest published hot release applicable to this client
-    const applicable = await getLatestPublishedHotRelease(currentVersion, lic.client_id);
+    // Latest published hot release applicable to this client or specific pilot license
+    const applicable = await getLatestPublishedHotRelease(currentVersion, lic.client_id, lic.id);
 
     console.log("Update Check", JSON.stringify({
       installed_version: currentVersion,
