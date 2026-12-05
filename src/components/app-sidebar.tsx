@@ -26,6 +26,7 @@ import {
   Globe,
   Images,
   Zap,
+  Briefcase,
 } from "lucide-react";
 
 import {
@@ -50,6 +51,7 @@ const primary = [
   { title: "Projects", url: "/projects", icon: FolderKanban },
   { title: "Licenses", url: "/licenses", icon: KeyRound },
   { title: "Quick 3-Day Trial", url: "/quick-trial", icon: Zap },
+  { title: "Sales Agents & Leads", url: "/sales-agents", icon: Briefcase },
   { title: "Data Migration", url: "/migration", icon: Database },
   { title: "Billing & Renewals", url: "/billing", icon: CreditCard },
   { title: "Packages", url: "/packages", icon: Package },

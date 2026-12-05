@@ -23,7 +23,7 @@ export function UserMenu() {
   const profile = {
     name: session?.user?.name || "User",
     email: session?.user?.email || "",
-    role: "admin", // TODO: fetch actual role from NextAuth session token
+    role: (session?.user as any)?.roleName || (session?.user as any)?.role || "admin",
   };
 
   const signOut = async () => {

@@ -60,15 +60,22 @@ const handler = NextAuth({
         const userRoles: any[] = await UserRole.find({ user_id: user.id }).lean();
         const slugs = userRoles.map((r) => String(r.role || "").trim()).filter(Boolean);
         const isSuperAdmin = slugs.includes("super_admin");
+        const isSalesAgent = !isSuperAdmin && slugs.includes("sales_agent");
         const roleDocs: any[] = slugs.length
           ? await AdminRole.find({ slug: { $in: slugs } }).lean()
           : [];
 
-        const primarySlug = isSuperAdmin ? "super_admin" : roleDocs[0]?.slug || slugs[0] || "admin";
+        const primarySlug = isSuperAdmin
+          ? "super_admin"
+          : isSalesAgent
+          ? "sales_agent"
+          : roleDocs[0]?.slug || slugs[0] || "admin";
         const primaryDoc = roleDocs.find((d) => d.slug === primarySlug);
         const permSet = new Set<string>();
         if (isSuperAdmin) {
           ALL_PERMISSION_KEYS.forEach((p) => permSet.add(p));
+        } else if (isSalesAgent) {
+          permSet.add("quick_trial");
         } else {
           roleDocs.forEach((rd) => {
             if (Array.isArray(rd.permissions)) rd.permissions.forEach((p: string) => permSet.add(p));
@@ -85,8 +92,14 @@ const handler = NextAuth({
           name: user.name,
           email: user.email,
           role: primarySlug,
-          roleName: isSuperAdmin ? "Super Admin" : String(primaryDoc?.name || primarySlug),
+          roleName: isSuperAdmin
+            ? "Super Admin"
+            : isSalesAgent
+            ? "Sales Agent"
+            : String(primaryDoc?.name || primarySlug),
           isSuperAdmin,
+          isSalesAgent,
+          agentCode: user.agent_code || null,
           permissions: Array.from(permSet),
         } as any;
       },
@@ -105,6 +118,8 @@ const handler = NextAuth({
         (token as any).role = u.role || "admin";
         (token as any).roleName = u.roleName || "Admin";
         (token as any).isSuperAdmin = Boolean(u.isSuperAdmin);
+        (token as any).isSalesAgent = Boolean(u.isSalesAgent || u.role === "sales_agent");
+        (token as any).agentCode = u.agentCode || null;
         (token as any).permissions = Array.isArray(u.permissions) ? u.permissions : [];
       }
       return token;
@@ -117,6 +132,8 @@ const handler = NextAuth({
         su.role = (token as any).role || (token.id === "master-admin" ? "super_admin" : "admin");
         su.roleName = (token as any).roleName || (token.id === "master-admin" ? "Super Admin" : "Admin");
         su.isSuperAdmin = Boolean((token as any).isSuperAdmin || token.id === "master-admin");
+        su.isSalesAgent = Boolean((token as any).isSalesAgent || su.role === "sales_agent");
+        su.agentCode = (token as any).agentCode || null;
         su.permissions = Array.isArray((token as any).permissions) ? (token as any).permissions : [];
       }
       return session;

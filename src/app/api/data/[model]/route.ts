@@ -73,6 +73,9 @@ const PATCH_PROTECTED_FIELDS: Record<string, string[]> = {
 export async function GET(req: NextRequest, { params }: { params: Promise<{ model: string }> }) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
   if (!token) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if ((token as any).role === "sales_agent") {
+    return NextResponse.json({ error: "Forbidden: Sales Agents cannot access admin data models." }, { status: 403 });
+  }
 
   const { model } = await params;
   const Model = modelsMap[model];

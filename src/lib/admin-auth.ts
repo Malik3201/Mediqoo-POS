@@ -14,7 +14,18 @@ export interface AdminSessionActor {
   role: string;
   roleName: string;
   isSuperAdmin: boolean;
+  isSalesAgent: boolean;
+  agentCode: string | null;
   permissions: string[];
+}
+
+export interface RequireAdminOptions {
+  /**
+   * Sales Agents are strictly isolated from standard Admin APIs by default.
+   * Only routes explicitly designed for Sales Agents (e.g. /api/agent/* and scoped /api/admin/quick-trial)
+   * should opt in with `{ allowSalesAgent: true }`.
+   */
+  allowSalesAgent?: boolean;
 }
 
 let seededRolesOnce = false;
@@ -43,7 +54,10 @@ export async function ensureSystemAdminRoles(): Promise<void> {
   }
 }
 
-export async function requireAdminRequest(req: NextRequest): Promise<AdminSessionActor> {
+export async function requireAdminRequest(
+  req: NextRequest,
+  options?: RequireAdminOptions
+): Promise<AdminSessionActor> {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
   const session = await getServerSession();
   const userEmail = String(token?.email || session?.user?.email || "").trim().toLowerCase();
@@ -64,6 +78,8 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminSessio
       role: "super_admin",
       roleName: "Super Admin",
       isSuperAdmin: true,
+      isSalesAgent: false,
+      agentCode: null,
       permissions: ALL_PERMISSION_KEYS,
     };
   }
@@ -85,17 +101,28 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminSessio
   }
 
   const isSuper = roleSlugs.includes("super_admin");
+  const isSalesAgent = !isSuper && roleSlugs.includes("sales_agent");
   const roleDocs = (await AdminRole.find({ slug: { $in: roleSlugs } }).lean()) as any[];
 
-  if (!isSuper && !roleSlugs.includes("admin") && roleDocs.length === 0) {
+  if (!isSuper && !isSalesAgent && !roleSlugs.includes("admin") && roleDocs.length === 0) {
     throw new AdminAuthError("Forbidden: valid admin role required", 403);
   }
 
-  const primarySlug = isSuper ? "super_admin" : roleDocs[0]?.slug || roleSlugs[0];
+  if (isSalesAgent && !options?.allowSalesAgent) {
+    throw new AdminAuthError("Forbidden: Sales Agents can only access the 3-Day Trial Agent Panel.", 403);
+  }
+
+  const primarySlug = isSuper
+    ? "super_admin"
+    : isSalesAgent
+    ? "sales_agent"
+    : roleDocs[0]?.slug || roleSlugs[0];
   const primaryDoc = roleDocs.find((d) => d.slug === primarySlug);
   const permSet = new Set<string>();
   if (isSuper) {
     ALL_PERMISSION_KEYS.forEach((p) => permSet.add(p));
+  } else if (isSalesAgent) {
+    permSet.add("quick_trial");
   } else {
     for (const rd of roleDocs) {
       if (Array.isArray(rd.permissions)) {
@@ -112,8 +139,14 @@ export async function requireAdminRequest(req: NextRequest): Promise<AdminSessio
     name: String(profile.name || token?.name || userEmail),
     email: userEmail,
     role: primarySlug,
-    roleName: isSuper ? "Super Admin" : String(primaryDoc?.name || primarySlug),
+    roleName: isSuper
+      ? "Super Admin"
+      : isSalesAgent
+      ? "Sales Agent"
+      : String(primaryDoc?.name || primarySlug),
     isSuperAdmin: isSuper,
+    isSalesAgent,
+    agentCode: profile.agent_code ? String(profile.agent_code) : null,
     permissions: Array.from(permSet),
   };
 }

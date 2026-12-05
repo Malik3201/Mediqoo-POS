@@ -11,9 +11,8 @@ import type { NextRequest } from "next/server";
 // Admin middleware (NextAuth JWT)
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function isAdminAuthenticated(req: NextRequest): Promise<boolean> {
-  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  return !!token;
+async function getAdminToken(req: NextRequest): Promise<any | null> {
+  return await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -107,14 +106,15 @@ export async function proxy(req: NextRequest) {
     return withPortalNoCacheHeaders(NextResponse.next());
   }
 
-  // ── Admin routes ───────────────────────────────────────────────────────────
+  // ── Admin & Sales Agent routes ─────────────────────────────────────────────
 
   const isAdminAuthPage = pathname.startsWith("/auth");
 
   if (isAdminAuthPage) {
-    const isAuth = await isAdminAuthenticated(req);
-    if (isAuth) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+    const token = await getAdminToken(req);
+    if (token) {
+      const target = token.role === "sales_agent" ? "/agent" : "/dashboard";
+      return NextResponse.redirect(new URL(target, req.url));
     }
     return NextResponse.next();
   }
@@ -133,8 +133,11 @@ export async function proxy(req: NextRequest) {
     pathname === "/";
 
   if (!isPublicRoute) {
-    const isAuth = await isAdminAuthenticated(req);
-    if (!isAuth) {
+    const token = await getAdminToken(req);
+    if (!token) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+      }
       let from = pathname;
       if (req.nextUrl.search) {
         from += req.nextUrl.search;
@@ -142,6 +145,26 @@ export async function proxy(req: NextRequest) {
       return NextResponse.redirect(
         new URL(`/auth?from=${encodeURIComponent(from)}`, req.url)
       );
+    }
+
+    // Strict Sales Agent isolation: Sales Agents can ONLY access /agent, /api/agent/*, and /api/admin/quick-trial.
+    if (token.role === "sales_agent") {
+      const allowedAgentPath =
+        pathname === "/agent" ||
+        pathname.startsWith("/agent/") ||
+        pathname.startsWith("/api/agent") ||
+        pathname === "/api/admin/quick-trial" ||
+        pathname.startsWith("/api/admin/quick-trial/");
+
+      if (!allowedAgentPath) {
+        if (pathname.startsWith("/api/")) {
+          return NextResponse.json(
+            { ok: false, error: "Forbidden: Sales Agents only have access to the 3-Day Trial panel." },
+            { status: 403 }
+          );
+        }
+        return NextResponse.redirect(new URL("/agent", req.url));
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { signIn } from "next-auth/react";
+import { getSession, signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -42,8 +42,13 @@ export default function AuthPage() {
       if (res?.error) {
         throw new Error(res.error);
       }
-      if (res?.url) {
+      const sess: any = await getSession();
+      if (sess?.user?.role === "sales_agent") {
+        router.push("/agent");
+      } else if (res?.url) {
         router.push(res.url);
+      } else {
+        router.push("/dashboard");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");

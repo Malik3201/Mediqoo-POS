@@ -31,6 +31,12 @@ export const ADMIN_PERMISSIONS: AdminPermissionDef[] = [
     group: "Operations",
   },
   {
+    key: "sales_agents",
+    label: "Sales Agents & Leads",
+    description: "Manage sales agents, confirm trial leads, set commissions, and record payouts (Super Admin)",
+    group: "Operations",
+  },
+  {
     key: "packages",
     label: "Packages (.aivra)",
     description: "Generate signed .aivra installation packages",
@@ -105,6 +111,13 @@ export const SYSTEM_DEFAULT_ROLES = [
       "central_images",
       "audit_view",
     ],
+    is_system: true,
+  },
+  {
+    slug: "sales_agent",
+    name: "Sales Agent",
+    description: "Mobile-first field sales agent restricted strictly to 3-day trial creation, own leads, and commission hisab.",
+    permissions: ["quick_trial"],
     is_system: true,
   },
 ];

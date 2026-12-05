@@ -8,9 +8,11 @@ import License from "@/models/License";
 import LicenseSeat from "@/models/LicenseSeat";
 import Package from "@/models/Package";
 import BusinessTemplate from "@/models/BusinessTemplate";
+import SalesLead from "@/models/SalesLead";
 import { AdminAuthError, requireAdminRequest } from "@/lib/admin-auth";
 import { recordAdminActivity } from "@/lib/audit-logger";
 import { uploadLicensePharmacyLogo } from "@/lib/branding/logo-service";
+import { allocateNextLeadCode, computeCommissionAmount, ensureAgentCodeForProfile } from "@/lib/sales-agents";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -173,13 +175,16 @@ async function buildSignedAivraEnvelope(params: {
 
 export async function GET(req: NextRequest) {
   try {
-    await requireAdminRequest(req);
+    const actor = await requireAdminRequest(req, { allowSalesAgent: true });
     await connectToDatabase();
 
     const downloadId = req.nextUrl.searchParams.get("download_license_id");
     if (downloadId) {
       const lic: any = await License.findOne({ id: downloadId }).lean();
       if (!lic) return NextResponse.json({ ok: false, error: "License not found" }, { status: 404 });
+      if (actor.isSalesAgent && lic.features?.sales_agent_id !== actor.userId) {
+        return NextResponse.json({ ok: false, error: "Forbidden: you can only access your own trial licenses." }, { status: 403 });
+      }
       const [project, client] = await Promise.all([
         Project.findOne({ id: lic.project_id }).lean<any>(),
         Client.findOne({ id: lic.client_id }).lean<any>(),
@@ -202,12 +207,17 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const trials: any[] = await License.find({
+    const filter: any = {
       $or: [
         { "features.is_trial": true },
         { "features.created_via": "quick_trial" },
       ],
-    })
+    };
+    if (actor.isSalesAgent) {
+      filter["features.sales_agent_id"] = actor.userId;
+    }
+
+    const trials: any[] = await License.find(filter)
       .sort({ created_at: -1 })
       .limit(100)
       .lean();
@@ -270,7 +280,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const actor = await requireAdminRequest(req);
+    const actor = await requireAdminRequest(req, { allowSalesAgent: true });
     await connectToDatabase();
 
     const body = await req.json();
@@ -278,8 +288,10 @@ export async function POST(req: NextRequest) {
     const pharmacyName = String(body?.pharmacy_name || "").trim();
     const phone = String(body?.phone || "").trim();
     const city = String(body?.city || "").trim();
+    const agentNotes = String(body?.notes || "").trim();
     const logoBase64 = typeof body?.logo_base64 === "string" ? body.logo_base64.trim() : "";
-    const trialDays = Math.min(30, Math.max(1, Number(body?.trial_days || 3)));
+    // Sales Agents are locked strictly to 3-Day Trials; Admins can select 1-30 days.
+    const trialDays = actor.isSalesAgent ? 3 : Math.min(30, Math.max(1, Number(body?.trial_days || 3)));
 
     if (!clientName || !pharmacyName) {
       return NextResponse.json(
@@ -287,6 +299,10 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    const agentCode = actor.isSalesAgent
+      ? actor.agentCode || (await ensureAgentCodeForProfile(actor.userId))
+      : null;
 
     // 1. Find existing Pharmacy BusinessTemplate (or create clean default)
     let template: any =
@@ -312,14 +328,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 2. Create Client record (standard schema — fully compatible with existing Clients page)
+    // 2. Create Client record (Sales Agent leads start as `trial_lead` so they auto-shift into
+    //    Verified Clients only when Super Admin confirms the lead, while POS activation works identically!)
     const client = await Client.create({
       name: pharmacyName,
       contact_name: clientName,
       contact_phone: phone || undefined,
       address: city || undefined,
-      status: "active",
-      notes: `Quick ${trialDays}-Day Trial issued by ${actor.name}`,
+      status: actor.isSalesAgent ? "trial_lead" : "active",
+      notes: actor.isSalesAgent
+        ? `3-Day Trial Coming Lead by Sales Agent ${actor.name} (${agentCode})`
+        : `Quick ${trialDays}-Day Trial issued by ${actor.name}`,
       created_by: actor.name,
     });
 
@@ -360,9 +379,11 @@ export async function POST(req: NextRequest) {
       issued_at: now,
       expires_at: expiresAt,
       grace_until: null,
-      issued_by: actor.name,
+      issued_by: actor.isSalesAgent ? `${actor.name} (${agentCode})` : actor.name,
       license_version: 1,
-      notes: `Quick ${trialDays}-Day Trial (${clientName})`,
+      notes: actor.isSalesAgent
+        ? `Sales Agent Trial Lead (${agentCode} · ${clientName})`
+        : `Quick ${trialDays}-Day Trial (${clientName})`,
       features: {
         is_trial: true,
         trial_days: trialDays,
@@ -371,8 +392,46 @@ export async function POST(req: NextRequest) {
         cloud_dashboard: false,
         cloud_backup: false,
         online_orders: false,
+        ...(actor.isSalesAgent
+          ? {
+              sales_agent_id: actor.userId,
+              sales_agent_code: agentCode,
+              sales_agent_name: actor.name,
+              lead_status: "coming_lead",
+            }
+          : {}),
       },
     });
+
+    // 4b. Register Coming Lead automatically when created by a Sales Agent
+    let createdLead: any = null;
+    if (actor.isSalesAgent && agentCode) {
+      const leadCode = await allocateNextLeadCode();
+      createdLead = await SalesLead.create({
+        lead_code: leadCode,
+        agent_user_id: actor.userId,
+        agent_code: agentCode,
+        agent_name: actor.name,
+        license_id: license.id,
+        license_key: licenseKey,
+        client_id: client.id,
+        project_id: project.id,
+        client_name: clientName,
+        pharmacy_name: pharmacyName,
+        phone: phone || undefined,
+        city: city || undefined,
+        trial_days: trialDays,
+        status: "coming_lead",
+        deal_amount: 0,
+        commission_pct: 0,
+        commission_amount: 0,
+        agent_notes: agentNotes,
+      });
+      await License.updateOne(
+        { id: license.id },
+        { $set: { "features.sales_lead_id": createdLead.id, "features.sales_lead_code": leadCode } }
+      );
+    }
 
     // 5. Optional Logo upload to R2 via existing canonical license branding service
     let logoUrl: string | null = null;
@@ -445,6 +504,8 @@ export async function POST(req: NextRequest) {
         ok: true,
         license_id: license.id,
         license_key: licenseKey,
+        lead_id: createdLead?.id || null,
+        lead_code: createdLead?.lead_code || null,
         trial_days: trialDays,
         expires_at: expiresAt.toISOString(),
         client_name: clientName,
@@ -465,7 +526,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const actor = await requireAdminRequest(req);
+    const actor = await requireAdminRequest(req, { allowSalesAgent: true });
     await connectToDatabase();
 
     const body = await req.json();
@@ -481,11 +542,31 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "License not found" }, { status: 404 });
     }
 
+    // Strict Sales Agent guardrails: own uncompleted trials only; NEVER allowed to convert to Full/Verified License
+    if (actor.isSalesAgent) {
+      if (lic.features?.sales_agent_id !== actor.userId) {
+        return NextResponse.json({ ok: false, error: "Forbidden: you can only manage your own trial licenses." }, { status: 403 });
+      }
+      if (action === "convert_full") {
+        return NextResponse.json(
+          { ok: false, error: "Forbidden: only Super Admin can confirm a lead and convert to a Verified License." },
+          { status: 403 }
+        );
+      }
+      if (!lic.features?.is_trial) {
+        return NextResponse.json(
+          { ok: false, error: "This lead has already been verified by Super Admin and cannot be modified by an agent." },
+          { status: 403 }
+        );
+      }
+    }
+
     const now = new Date();
     let summary = "";
 
     if (action === "extend") {
-      const days = Math.min(365, Math.max(1, Number(body?.extend_days || 3)));
+      const maxExtend = actor.isSalesAgent ? 3 : 365;
+      const days = Math.min(maxExtend, Math.max(1, Number(body?.extend_days || 3)));
       const baseTime =
         lic.expires_at && new Date(lic.expires_at).getTime() > now.getTime()
           ? new Date(lic.expires_at).getTime()
@@ -508,16 +589,42 @@ export async function PATCH(req: NextRequest) {
         trial_converted: true,
         trial_converted_at: now.toISOString(),
         trial_converted_by: actor.name,
+        ...(lic.features?.sales_agent_id ? { lead_status: "completed" } : {}),
       };
       lic.markModified("features");
       lic.license_version = Number(lic.license_version || 1) + 1;
       await lic.save();
+
+      // Ensure backing Client shifts cleanly into Verified Clients (status = "active")
+      if (lic.client_id) {
+        await Client.updateOne({ id: lic.client_id, status: "trial_lead" }, { $set: { status: "active" } });
+      }
+      // If linked to a SalesLead, mark completed cleanly
+      const linkedLead: any = await SalesLead.findOne({ license_id: lic.id });
+      if (linkedLead && linkedLead.status !== "completed") {
+        const dealAmt = Math.max(0, Number(body?.deal_amount || linkedLead.deal_amount || 0));
+        const commPct = Math.min(100, Math.max(0, Number(body?.commission_pct || linkedLead.commission_pct || 0)));
+        linkedLead.status = "completed";
+        linkedLead.deal_amount = dealAmt;
+        linkedLead.commission_pct = commPct;
+        linkedLead.commission_amount = computeCommissionAmount(dealAmt, commPct);
+        linkedLead.verified_days = days;
+        linkedLead.completed_at = now;
+        linkedLead.completed_by = actor.userId;
+        linkedLead.completed_by_name = actor.name;
+        await linkedLead.save();
+      }
       summary = `Converted trial license ${lic.license_key} to Full Active License (${days} days)`;
     } else if (action === "suspend") {
       lic.status = "suspended";
       lic.license_version = Number(lic.license_version || 1) + 1;
       await lic.save();
       summary = `Suspended trial license ${lic.license_key}`;
+    } else if (action === "reactivate") {
+      lic.status = "active";
+      lic.license_version = Number(lic.license_version || 1) + 1;
+      await lic.save();
+      summary = `Reactivated trial license ${lic.license_key}`;
     } else {
       return NextResponse.json({ ok: false, error: "Unsupported action" }, { status: 400 });
     }

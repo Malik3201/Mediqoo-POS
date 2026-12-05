@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import { Plus, Pencil, Trash2, Building2, Users, RefreshCw, UserX, UserCheck, Copy, KeyRound, Check } from "lucide-react";
 import { toast } from "sonner";
 import { useDataQuery, useDataMutation } from "@/hooks/use-data";
@@ -68,7 +69,13 @@ const empty = {
 };
 
 export default function ClientsPage() {
-  const { data: rows = [], isLoading: loading } = useDataQuery("clients");
+  const { data: rawRows = [], isLoading: loading } = useDataQuery("clients");
+  // Sales Agent 3-day trial leads stay out of Verified Clients until Super Admin confirms/completes the lead.
+  const rows = useMemo(
+    () => (rawRows as Client[]).filter((c) => c.status !== "trial_lead"),
+    [rawRows]
+  );
+  const pendingTrialLeadsCount = (rawRows as Client[]).length - rows.length;
   const { mutateAsync } = useDataMutation("clients");
   
   const [open, setOpen] = useState(false);
@@ -143,8 +150,16 @@ export default function ClientsPage() {
             <Building2 className="h-6 w-6 text-primary" />
             Clients
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Businesses for which POS projects are generated.
+          <p className="text-sm text-muted-foreground flex items-center gap-2 flex-wrap">
+            <span>Businesses for which POS projects are generated.</span>
+            {pendingTrialLeadsCount > 0 && (
+              <Link
+                href="/sales-agents"
+                className="inline-flex items-center rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200 hover:underline"
+              >
+                {pendingTrialLeadsCount} pending sales trial lead{pendingTrialLeadsCount === 1 ? "" : "s"} →
+              </Link>
+            )}
           </p>
         </div>
         <Button onClick={openNew}>

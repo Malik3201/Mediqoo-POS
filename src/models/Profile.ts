@@ -7,6 +7,15 @@ export interface IProfile extends Document {
   email: string;
   password_hash?: string;
   status?: "active" | "disabled";
+  /** Auto-assigned code for Sales Agent accounts (e.g. AGT-0001). */
+  agent_code?: string;
+  phone?: string;
+  city?: string;
+  /** Default commission percentage configured by Super Admin for this Sales Agent. */
+  default_commission_pct?: number;
+  /** Payout account details (e.g. JazzCash / EasyPaisa / Bank IBAN). */
+  payout_account?: string;
+  notes?: string;
   created_by?: string;
   created_by_name?: string;
   last_login_at?: Date | null;
@@ -21,6 +30,12 @@ const ProfileSchema = new Schema<IProfile>(
     email: { type: String, required: true, unique: true },
     password_hash: { type: String },
     status: { type: String, enum: ["active", "disabled"], default: "active" },
+    agent_code: { type: String, unique: true, sparse: true, index: true },
+    phone: { type: String },
+    city: { type: String },
+    default_commission_pct: { type: Number, default: 0 },
+    payout_account: { type: String },
+    notes: { type: String },
     created_by: { type: String },
     created_by_name: { type: String },
     last_login_at: { type: Date, default: null },

@@ -11,6 +11,7 @@ import {
   requireSuperAdminRequest,
 } from "@/lib/admin-auth";
 import { recordAdminActivity } from "@/lib/audit-logger";
+import { allocateNextAgentCode, ensureAgentCodeForProfile } from "@/lib/sales-agents";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,7 @@ export async function POST(req: NextRequest) {
 
     const userId = crypto.randomUUID();
     const passwordHash = await bcrypt.hash(password, 10);
+    const agentCode = roleDoc.slug === "sales_agent" ? await allocateNextAgentCode() : undefined;
 
     await Profile.create({
       id: userId,
@@ -72,6 +74,7 @@ export async function POST(req: NextRequest) {
       email,
       password_hash: passwordHash,
       status: "active",
+      ...(agentCode ? { agent_code: agentCode } : {}),
       created_by: actor.userId,
       created_by_name: actor.name,
     });
@@ -165,6 +168,9 @@ export async function PATCH(req: NextRequest) {
       }
       await UserRole.deleteMany({ user_id: profile.id });
       await UserRole.create({ user_id: profile.id, role: roleDoc.slug });
+      if (roleDoc.slug === "sales_agent") {
+        await ensureAgentCodeForProfile(profile.id);
+      }
       changes.push(`role=${roleDoc.name}`);
     }
 
