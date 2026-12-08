@@ -202,7 +202,9 @@ export async function POST(req: NextRequest) {
         const LicensePayment = (await import("@/models/LicensePayment")).default;
         const BillingAdjustment = (await import("@/models/BillingAdjustment")).default;
         const { getLicenseBillingSummary } = await import("@/lib/billing");
-        
+        const { reconcileLicenseIfNeeded } = await import("@/lib/per-invoice-reconcile");
+        await reconcileLicenseIfNeeded(license).catch(() => {});
+
         const summary = await getLicenseBillingSummary(
           license.id,
           { LicenseBillingPeriod, BillingUsage, BillingAdjustment, LicensePayment }

@@ -303,7 +303,10 @@ export async function POST(
       period.amount_paid = (period.amount_paid || 0) + allocation;
       amountRemaining -= allocation;
 
-      if (period.amount_paid >= period.amount_due && period.amount_due > 0) {
+      if (billingModel === "per_invoice") {
+        // For per_invoice periods, DB period.amount_due is 0 — settle based on derived outstanding
+        period.status = allocation >= outstanding - 0.005 ? "paid" : "partially_paid";
+      } else if (period.amount_paid >= period.amount_due && period.amount_due > 0) {
         period.status = "paid";
       } else {
         period.status = "partially_paid";

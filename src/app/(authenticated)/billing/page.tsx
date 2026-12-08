@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useCallback } from "react";
-import { CreditCard, DollarSign, AlertCircle, CheckCircle2, FileText, Clock, Plus, Download, Calendar, Receipt, Mail, Loader2, Copy, Check } from "lucide-react";
+import { CreditCard, DollarSign, AlertCircle, CheckCircle2, FileText, Clock, Plus, Download, Calendar, Receipt, Mail, Loader2, Copy, Check, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { useDataQuery } from "@/hooks/use-data";
 import { deriveOperationalStatus, deriveBillingStatus } from "@/lib/status";
@@ -52,6 +52,31 @@ export default function BillingPage() {
   const [busyPaymentVoucherId, setBusyPaymentVoucherId] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<string | null>(null);
   const [copiedAlertKey, setCopiedAlertKey] = useState<string | null>(null);
+  const [reconcilingUsage, setReconcilingUsage] = useState(false);
+
+  const handleReconcilePerInvoiceUsage = useCallback(async () => {
+    setReconcilingUsage(true);
+    try {
+      const res = await fetch("/api/admin/billing/reconcile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Failed to reconcile pay-per-invoice usage");
+      }
+      await Promise.all([refetchLicenses(), refetchPeriods(), refetchPayments()]);
+      const t = json.totals || {};
+      toast.success(
+        `Reconciled ${t.licensesProcessed || 0} pay-per-invoice license(s): ${t.backfilledCount || 0} missing invoice(s) synced, ${t.repairedPeriods || 0} period(s) repaired.`
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Reconciliation failed");
+    } finally {
+      setReconcilingUsage(false);
+    }
+  }, [refetchLicenses, refetchPeriods, refetchPayments]);
 
   const handleCopyAlertReminder = useCallback(async (alertKey: string, item: any) => {
     const message = buildRenewalReminderMessage(item, new Date());
@@ -194,9 +219,9 @@ export default function BillingPage() {
         return now >= start && now < end;
       }) || periodsForLicense.filter((bp: any) => new Date(bp.period_start).getTime() <= now).pop() || null;
 
-      // Past+current periods (by TIME, not by status)
+      // Past+current periods + any period that already has metered usage (matches getLicenseBillingSummary)
       const accruedPeriods = periodsForLicense.filter((bp: any) =>
-        new Date(bp.period_start).getTime() <= now
+        new Date(bp.period_start).getTime() <= now || (bp.invoice_count || 0) > 0
       );
       
       // Use effective_status (derived from actual ledger) instead of stored status
@@ -270,14 +295,20 @@ export default function BillingPage() {
     let expiringSoonCount = 0;
     let expiredLicenseCount = 0;
 
-    // Expected: periods due this month
+    // Expected: periods due this month; Outstanding: derived outstanding across all active periods
     billingPeriods.forEach((bp: any) => {
       const due = new Date(bp.due_at);
       if (due >= monthStart && due <= monthEnd) {
-        expected += bp.amount_due;
+        expected += (bp.amount_due || 0);
       }
-      if (bp.status === "unpaid" || bp.status === "partially_paid") {
-        outstanding += (bp.amount_due - (bp.amount_paid || 0));
+      const derivedOut =
+        bp.billing_model === "per_invoice"
+          ? Math.max(0, bp.outstanding ?? Math.max(0, (bp.amount_due || 0) - (bp.amount_paid || 0)))
+          : bp.status === "unpaid" || bp.status === "partially_paid"
+          ? Math.max(0, (bp.amount_due || 0) - (bp.amount_paid || 0))
+          : 0;
+      if (derivedOut > 0) {
+        outstanding += derivedOut;
       }
     });
 
@@ -921,7 +952,17 @@ export default function BillingPage() {
             Manage recurring license payments, expected revenue, vouchers, and official banking proof statements.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={reconcilingUsage}
+            onClick={handleReconcilePerInvoiceUsage}
+            title="Sync missing pay-per-invoice counts from synced sales and repair broken billing periods"
+          >
+            <RefreshCw className={`h-4 w-4 mr-1.5 ${reconcilingUsage ? "animate-spin" : ""}`} />
+            {reconcilingUsage ? "Reconciling..." : "Sync Per-Invoice Usage"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -1949,32 +1990,58 @@ export default function BillingPage() {
               <TabsContent value="usage">
                 {usageLoading ? (
                   <div className="py-12 text-center text-muted-foreground text-sm">Loading usage data...</div>
-                ) : !usageData || usageData.usage?.length === 0 ? (
-                  <div className="py-12 text-center text-muted-foreground text-sm">No metered usage found for this period.</div>
+                ) : !usageData || !Array.isArray(usageData.usage) || usageData.usage.length === 0 ? (
+                  <div className="py-12 text-center text-muted-foreground text-sm">
+                    {usageData?.totals?.usage_count > 0
+                      ? `${usageData.totals.usage_count} metered invoice(s) recorded (total ${usageData.currency || "PKR"} ${Number(usageData.totals.total_charges || 0).toLocaleString()}).`
+                      : "No metered usage found for this period."}
+                  </div>
                 ) : (
-                  <div className="border rounded">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Date</TableHead>
-                          <TableHead>Invoice #</TableHead>
-                          <TableHead>Terminal</TableHead>
-                          <TableHead className="text-right">Rate</TableHead>
-                          <TableHead className="text-right">Amount</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {usageData.usage.map((u: any) => (
-                          <TableRow key={u.id}>
-                            <TableCell>{new Date(u.occurred_at).toLocaleDateString()}</TableCell>
-                            <TableCell>{u.invoice_number_snapshot || "N/A"}</TableCell>
-                            <TableCell>Seat {u.terminal_number || "?"}</TableCell>
-                            <TableCell className="text-right">{u.rate_snapshot}</TableCell>
-                            <TableCell className="text-right">{u.amount}</TableCell>
+                  <div className="space-y-3">
+                    {usageData.totals && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div className="rounded-lg border bg-muted/30 p-2.5">
+                          <div className="text-muted-foreground">Metered Invoices</div>
+                          <div className="text-base font-bold mt-0.5">{Number(usageData.totals.usage_count || 0).toLocaleString()}</div>
+                        </div>
+                        <div className="rounded-lg border bg-muted/30 p-2.5">
+                          <div className="text-muted-foreground">Total Charges</div>
+                          <div className="text-base font-bold mt-0.5">{usageData.currency || "PKR"} {Number(usageData.totals.total_charges || 0).toLocaleString()}</div>
+                        </div>
+                        <div className="rounded-lg border bg-muted/30 p-2.5">
+                          <div className="text-muted-foreground">Paid</div>
+                          <div className="text-base font-bold text-emerald-600 mt-0.5">{usageData.currency || "PKR"} {Number(usageData.totals.total_paid || 0).toLocaleString()}</div>
+                        </div>
+                        <div className="rounded-lg border bg-muted/30 p-2.5">
+                          <div className="text-muted-foreground">Outstanding</div>
+                          <div className="text-base font-bold text-amber-600 mt-0.5">{usageData.currency || "PKR"} {Math.max(0, Number(usageData.totals.outstanding || 0)).toLocaleString()}</div>
+                        </div>
+                      </div>
+                    )}
+                    <div className="border rounded">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Invoice #</TableHead>
+                            <TableHead>Terminal</TableHead>
+                            <TableHead className="text-right">Rate</TableHead>
+                            <TableHead className="text-right">Amount</TableHead>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                        </TableHeader>
+                        <TableBody>
+                          {usageData.usage.map((u: any) => (
+                            <TableRow key={u.id || u.invoice_uuid}>
+                              <TableCell>{new Date(u.occurred_at).toLocaleString()}</TableCell>
+                              <TableCell>{u.invoice_number_snapshot || u.invoice_uuid?.slice(0, 8) || "N/A"}</TableCell>
+                              <TableCell>Seat {u.terminal_number || "?"}</TableCell>
+                              <TableCell className="text-right">{u.rate_snapshot}</TableCell>
+                              <TableCell className="text-right">{u.amount}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
                   </div>
                 )}
               </TabsContent>

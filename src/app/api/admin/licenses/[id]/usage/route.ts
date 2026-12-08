@@ -6,7 +6,8 @@ import LicenseBillingPeriod from "@/models/LicenseBillingPeriod";
 import LicensePayment from "@/models/LicensePayment";
 import BillingUsage from "@/models/BillingUsage";
 import BillingAdjustment from "@/models/BillingAdjustment";
-import { resolveBillingModel, deriveOutstanding } from "@/lib/billing";
+import { resolveBillingModel, deriveOutstanding, isSetupPayment } from "@/lib/billing";
+import { reconcileLicenseIfNeeded } from "@/lib/per-invoice-reconcile";
 
 /**
  * GET /api/admin/licenses/[id]/usage
@@ -37,34 +38,44 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     });
   }
 
+  // Auto-reconcile broken periods and any missed AnalyticsEvent sales before loading
+  await reconcileLicenseIfNeeded(license).catch(() => {});
+
   // ── Load all billing periods ──────────────────────────────────────────
   const periods = await LicenseBillingPeriod.find({ license_id: id })
     .sort({ period_start: -1 })
     .lean();
 
-  // ── Load all payments ─────────────────────────────────────────────────
-  const payments = await LicensePayment.find({ license_id: id })
+  // ── Load all payments (exclude one-time installation/lifetime setup payments from usage ledger!) ──
+  const allRawPayments = await LicensePayment.find({ license_id: id })
     .sort({ created_at: -1 })
     .lean();
+  const payments = (allRawPayments as any[]).filter((p: any) => !isSetupPayment(p));
 
   // ── Load all adjustments ──────────────────────────────────────────────
   const adjustments = await BillingAdjustment.find({ license_id: id })
     .sort({ created_at: -1 })
     .lean();
 
-  // ── Load usage counts per period ──────────────────────────────────────
-  const usageSummary = await BillingUsage.aggregate([
-    { $match: { license_id: id } },
-    {
-      $group: {
-        _id: "$billing_period_id",
-        count: { $sum: 1 },
-        total_amount: { $sum: "$amount" },
-        rate_snapshot: { $first: "$rate_snapshot" },
-        earliest: { $min: "$occurred_at" },
-        latest: { $max: "$occurred_at" },
+  // ── Load usage counts per period + recent usage lines for modal table ─
+  const [usageSummary, recentUsageRows] = await Promise.all([
+    BillingUsage.aggregate([
+      { $match: { license_id: id } },
+      {
+        $group: {
+          _id: "$billing_period_id",
+          count: { $sum: { $ifNull: ["$unit_count", 1] } },
+          total_amount: { $sum: "$amount" },
+          rate_snapshot: { $first: "$rate_snapshot" },
+          earliest: { $min: "$occurred_at" },
+          latest: { $max: "$occurred_at" },
+        },
       },
-    },
+    ]),
+    BillingUsage.find({ license_id: id })
+      .sort({ occurred_at: -1 })
+      .limit(250)
+      .lean(),
   ]);
 
   const usageByPeriod: Record<string, any> = {};
@@ -145,8 +156,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Per-period breakdown
     periods: periodSummaries,
 
+    // Metered invoice rows (for Admin Billing Detail modal)
+    usage: recentUsageRows,
+
     // Raw records for detail views
-    recent_payments: payments.slice(0, 20),
+    recent_payments: allRawPayments.slice(0, 20),
     recent_adjustments: adjustments.slice(0, 20),
   });
 }

@@ -6,6 +6,8 @@ import RenewalNotification from "@/models/RenewalNotification";
 import LicenseBillingPeriod from "@/models/LicenseBillingPeriod";
 import { sendAdminRenewalReminder, sendClientRenewalReminder } from "@/lib/email";
 import { differenceInDays, startOfDay, subMonths, subYears } from "date-fns";
+import { resolveBillingModel } from "@/lib/billing";
+import { ensureActivePerInvoicePeriod, reconcilePerInvoiceUsageFromAnalytics } from "@/lib/per-invoice-reconcile";
 
 export async function GET(req: Request) {
   // Protect with cron secret if provided
@@ -105,33 +107,36 @@ export async function GET(req: Request) {
         }
       }
 
-      // 2. Proactively generate missing Billing Periods
-      // If we are within the current billing cycle, ensure a LicenseBillingPeriod exists.
-      const existingPeriod = await LicenseBillingPeriod.findOne({
-        license_id: license.id,
-        due_at: license.expires_at
-      });
+      // 2. Proactively ensure valid Billing Period coverage (preserving billing_model & rate_snapshot!)
+      const licModel = resolveBillingModel(license.billing);
+      if (licModel === "per_invoice") {
+        await ensureActivePerInvoicePeriod(license);
+        await reconcilePerInvoiceUsageFromAnalytics(license).catch(() => {});
+      } else {
+        const existingPeriod = await LicenseBillingPeriod.findOne({
+          license_id: license.id,
+          period_end: { $gte: license.expires_at },
+        });
 
-      if (!existingPeriod) {
-        // Find if they paid historically to know the previous boundary,
-        // or default to current expires_at.
-        // For simplicity in cron, we just ensure the upcoming expiry has a ledger entry.
-        
-        const pStart = license.billing?.cycle === "yearly" ? subYears(license.expires_at, 1) : subMonths(license.expires_at, 1);
-        
-        try {
-          await LicenseBillingPeriod.create({
-            client_id: license.client_id,
-            license_id: license.id,
-            period_start: pStart,
-            period_end: license.expires_at,
-            due_at: license.expires_at,
-            amount_due: license.billing!.amount,
-            currency: license.billing!.currency,
-            status: "unpaid"
-          });
-        } catch (err: any) {
-           if (err.code !== 11000) throw err; // Ignore duplicate generation
+        if (!existingPeriod) {
+          const pStart = license.billing?.cycle === "yearly" ? subYears(license.expires_at, 1) : subMonths(license.expires_at, 1);
+
+          try {
+            await LicenseBillingPeriod.create({
+              client_id: license.client_id,
+              license_id: license.id,
+              period_start: pStart,
+              period_end: license.expires_at,
+              due_at: license.expires_at,
+              amount_due: license.billing!.amount,
+              currency: license.billing!.currency,
+              billing_model: "fixed",
+              rate_snapshot: license.billing!.amount,
+              status: "unpaid"
+            });
+          } catch (err: any) {
+             if (err.code !== 11000) throw err; // Ignore duplicate generation
+          }
         }
       }
 

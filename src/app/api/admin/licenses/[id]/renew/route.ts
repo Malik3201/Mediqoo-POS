@@ -66,6 +66,17 @@ export async function POST(
     });
   }
 
+  // Ensure any broken per_invoice periods / missed AnalyticsEvent sales are reconciled cleanly BEFORE starting the write transaction
+  try {
+    const preLic = await License.findOne({ id }).lean<any>();
+    if (preLic && resolveBillingModel(preLic.billing) === "per_invoice") {
+      const { reconcileLicenseIfNeeded } = await import("@/lib/per-invoice-reconcile");
+      await reconcileLicenseIfNeeded(preLic).catch(() => {});
+    }
+  } catch {
+    // non-fatal
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -339,41 +350,57 @@ export async function POST(
         console.warn("AuditLog creation failed:", auditErr);
       }
 
-      // Ensure next billing period exists if newExpiry is set
+      // Ensure active renewed billing period covers the newly extended cycle [renewalBase, dates.newExpiry]
+      // (Previously created [newExpiry, newExpiry + 1 cycle], leaving the entire renewed active month uncovered!)
+      const newModel = resolveBillingModel(license.billing);
+      const isPerInvoice = newModel === "per_invoice";
+
       if (dates.newExpiry) {
-        const futurePeriods = await LicenseBillingPeriod.countDocuments({
+        const now = new Date();
+        const renewalBase =
+          oldExpiry && new Date(oldExpiry).getTime() < dates.newExpiry.getTime()
+            ? new Date(oldExpiry)
+            : now;
+        const coveringCount = await LicenseBillingPeriod.countDocuments({
           license_id: license.id,
-          period_start: { $gte: dates.newExpiry },
+          period_start: { $lte: renewalBase },
+          period_end: { $gte: dates.newExpiry },
         }).session(session);
 
-        if (futurePeriods === 0) {
-          const periodDates = calculatePeriodDates(
-            dates.newExpiry,
-            license.billing?.cycle || "monthly"
-          );
-          const newModel = resolveBillingModel(license.billing);
-          const isPerInvoice = newModel === "per_invoice";
+        if (coveringCount === 0) {
+          const pStart =
+            renewalBase.getTime() < dates.newExpiry.getTime()
+              ? renewalBase
+              : calculatePeriodDates(dates.newExpiry, license.billing?.cycle || "monthly").period_start;
 
-          await LicenseBillingPeriod.create(
-            [
-              {
-                client_id: license.client_id,
-                license_id: license.id,
-                period_start: periodDates.period_start,
-                period_end: periodDates.period_end,
-                due_at: periodDates.due_at,
-                amount_due: isPerInvoice ? 0 : license.billing?.amount || 0,
-                currency: license.billing?.currency || "PKR",
-                status: "unpaid",
-                billing_model: newModel,
-                rate_snapshot: isPerInvoice
-                  ? license.billing?.rate_per_invoice || 0
-                  : license.billing?.amount || 0,
-              },
-            ],
-            { session }
-          );
+          try {
+            await LicenseBillingPeriod.create(
+              [
+                {
+                  client_id: license.client_id,
+                  license_id: license.id,
+                  period_start: pStart,
+                  period_end: dates.newExpiry,
+                  due_at: dates.newExpiry,
+                  amount_due: isPerInvoice ? 0 : license.billing?.amount || 0,
+                  currency: license.billing?.currency || "PKR",
+                  status: "unpaid",
+                  billing_model: newModel,
+                  rate_snapshot: isPerInvoice
+                    ? license.billing?.rate_per_invoice || 0
+                    : license.billing?.amount || 0,
+                },
+              ],
+              { session }
+            );
+          } catch (periodErr: any) {
+            if (periodErr?.code !== 11000) throw periodErr;
+          }
         }
+      } else if (isPerInvoice) {
+        // Lifetime / No Expiry per_invoice renewal: ensure an active rolling cycle covers today
+        const { ensureActivePerInvoicePeriod } = await import("@/lib/per-invoice-reconcile");
+        await ensureActivePerInvoicePeriod(license, session);
       }
     }
 

@@ -226,30 +226,71 @@ export async function GET(req: NextRequest) {
     
     // 5. Subscription info
     const subscriptions = [];
+    const { resolveBillingModel, getLicenseBillingSummary } = await import("@/lib/billing");
+    const { reconcileLicenseIfNeeded } = await import("@/lib/per-invoice-reconcile");
+    const BillingUsage = (await import("@/models/BillingUsage")).default;
+    const BillingAdjustment = (await import("@/models/BillingAdjustment")).default;
+    const LicensePayment = (await import("@/models/LicensePayment")).default;
+
     for (const lic of targetLicenses) {
-      console.log("Dashboard model registry:", { hasProject: mongoose.modelNames().includes("Project"), models: mongoose.modelNames() });
       const fullLic = await License.findOne({ id: lic }).populate({ path: "projects", select: "name", model: Project }).lean<any>();
       if (fullLic && fullLic.billing?.enabled) {
-        const currentPeriod = await LicenseBillingPeriod.findOne({
-          license_id: lic,
-          status: { $nin: ["paid", "waived"] }
-        }).sort({ due_at: 1 }).lean();
-        
+        const billingModel = resolveBillingModel(fullLic.billing);
         const effective_status = deriveOperationalStatus(fullLic);
-        const billing_status = deriveBillingStatus(fullLic, currentPeriod);
 
-        subscriptions.push({
-          license_id: lic,
-          project_name: fullLic.projects?.name || "Primary POS",
-          effective_status,
-          billing_status,
-          cycle: fullLic.billing.cycle,
-          amount: fullLic.billing.amount,
-          currency: fullLic.billing.currency,
-          expires_at: fullLic.expires_at,
-          payment_status: currentPeriod ? currentPeriod.status : "paid",
-          due_at: currentPeriod ? currentPeriod.due_at : null
-        });
+        if (billingModel === "per_invoice") {
+          await reconcileLicenseIfNeeded(fullLic).catch(() => {});
+          const summary = await getLicenseBillingSummary(
+            lic,
+            { LicenseBillingPeriod, BillingUsage, BillingAdjustment, LicensePayment }
+          );
+          const currentPeriod: any = summary.currentPeriod;
+          const billing_status = deriveBillingStatus(
+            fullLic,
+            currentPeriod,
+            summary.unpaidPeriods.length > 0,
+            summary.accountOutstanding
+          );
+
+          subscriptions.push({
+            license_id: lic,
+            project_name: fullLic.projects?.name || "Primary POS",
+            effective_status,
+            billing_status,
+            billing_model: "per_invoice",
+            cycle: fullLic.billing.cycle,
+            rate_per_invoice: fullLic.billing.rate_per_invoice || 0,
+            invoice_count: summary.accruedUsageCount,
+            usage_amount: summary.accruedUsageAmount,
+            outstanding: summary.accountOutstanding,
+            amount: summary.accountOutstanding,
+            currency: fullLic.billing.currency,
+            expires_at: fullLic.expires_at,
+            payment_status: summary.accountOutstanding > 0 ? "unpaid" : "paid",
+            due_at: currentPeriod ? currentPeriod.due_at : null
+          });
+        } else {
+          const currentPeriod = await LicenseBillingPeriod.findOne({
+            license_id: lic,
+            status: { $nin: ["paid", "waived"] }
+          }).sort({ due_at: 1 }).lean();
+
+          const billing_status = deriveBillingStatus(fullLic, currentPeriod);
+
+          subscriptions.push({
+            license_id: lic,
+            project_name: fullLic.projects?.name || "Primary POS",
+            effective_status,
+            billing_status,
+            billing_model: "fixed",
+            cycle: fullLic.billing.cycle,
+            amount: fullLic.billing.amount,
+            currency: fullLic.billing.currency,
+            expires_at: fullLic.expires_at,
+            payment_status: currentPeriod ? currentPeriod.status : "paid",
+            due_at: currentPeriod ? currentPeriod.due_at : null
+          });
+        }
       }
     }
 

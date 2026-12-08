@@ -466,6 +466,23 @@ export async function POST(req: NextRequest) {
           .select("_id")
           .lean();
         if (existingDup) {
+          // Even if the AnalyticsEvent already existed, ensure per-invoice metering did not miss it
+          // (fast-path idempotent on BillingUsage { license_id, invoice_uuid }).
+          if (type === "sale.completed") {
+            try {
+              await meterFinalizedInvoiceUsage({
+                license,
+                seat,
+                invoiceUuid: String(source_record_id),
+                invoiceNumber: typeof payload?.invoice_number === "string" ? payload.invoice_number : undefined,
+                occurredAt: occurredAtDate,
+                terminalId: String(machine_id),
+                terminalNumber: seat.terminal_number,
+              });
+            } catch (meterErr) {
+              console.error(`Analytics Duplicate-Retry Auto-Meter error for ${source_record_id}:`, meterErr);
+            }
+          }
           results.push({ event_id, duplicate: true });
           continue;
         }

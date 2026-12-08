@@ -9,6 +9,7 @@ import Project from "@/models/Project";
 import { requirePortalSession, portalAuthErrorResponse } from "@/lib/portal-auth";
 import { deriveOperationalStatus, deriveBillingStatus } from "@/lib/status";
 import { resolveBillingModel, getLicenseBillingSummary, getCurrentBillingPeriod } from "@/lib/billing";
+import { reconcileLicenseIfNeeded } from "@/lib/per-invoice-reconcile";
 
 export async function GET(req: NextRequest) {
   try {
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
       let paymentHistory: any[] = [];
 
       if (billingModel === "per_invoice") {
+        await reconcileLicenseIfNeeded(license).catch(() => {});
         const summary = await getLicenseBillingSummary(
           license.id,
           { LicenseBillingPeriod, BillingUsage, BillingAdjustment, LicensePayment }

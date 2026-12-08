@@ -240,6 +240,26 @@ export interface CycleResolutionError {
  * @param graceUntil - The license's grace_until at the time the period was active
  *                     (if available, used to extend the matching window)
  */
+/**
+ * Normalize a period_end / expires_at timestamp so that date-only midnight UTC
+ * expiries (00:00:00.000Z) cover the entire expiry calendar day (23:59:59.999Z),
+ * matching license-status/route.ts active-until-end-of-day semantics.
+ */
+export function effectivePeriodEndMs(periodEnd: Date | string): number {
+  const d = new Date(periodEnd);
+  const ms = d.getTime();
+  if (isNaN(ms)) return 0;
+  if (
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0 &&
+    d.getUTCMilliseconds() === 0
+  ) {
+    return ms + 24 * 60 * 60 * 1000 - 1;
+  }
+  return ms;
+}
+
 export function resolveBillingPeriod(
   occurredAt: Date,
   periods: Array<{
@@ -251,11 +271,28 @@ export function resolveBillingPeriod(
     rate_snapshot?: number;
   }>,
   graceDays: number = 0,
+  fallbackLicenseBilling?: { model?: string; rate_per_invoice?: number } | null,
 ): CycleResolutionResult | CycleResolutionError {
   const ts = occurredAt.getTime();
 
+  const resolveModelForPeriod = (p: typeof periods[0]): BillingModel => {
+    if (p.billing_model === "per_invoice" || p.billing_model === "fixed") {
+      return p.billing_model;
+    }
+    // Legacy / cron-created periods missing billing_model inherit the license's configured model
+    return resolveBillingModel(fallbackLicenseBilling);
+  };
+
+  const resolveRateForPeriod = (p: typeof periods[0]): number => {
+    if (typeof p.rate_snapshot === "number" && p.rate_snapshot > 0 && isFinite(p.rate_snapshot)) {
+      return p.rate_snapshot;
+    }
+    const fallbackRate = Number(fallbackLicenseBilling?.rate_per_invoice || 0);
+    return isFinite(fallbackRate) && fallbackRate > 0 ? fallbackRate : 0;
+  };
+
   const makeResult = (p: typeof periods[0]): CycleResolutionResult | CycleResolutionError => {
-    const model = resolveBillingModel({ model: p.billing_model });
+    const model = resolveModelForPeriod(p);
     if (model !== "per_invoice") {
       return { ok: false, reason: "not_per_invoice" };
     }
@@ -264,47 +301,48 @@ export function resolveBillingPeriod(
       period_id: p.id,
       period_start: new Date(p.period_start),
       period_end: new Date(p.period_end),
-      rate_snapshot: p.rate_snapshot ?? 0,
+      rate_snapshot: resolveRateForPeriod(p),
       billing_model: model,
     };
   };
 
-  // ── Pass 1: Exact match — occurred_at within [period_start, period_end) ──
-  // Search newest-first so the most recent matching period wins.
+  // ── Pass 1: Exact match — occurred_at within [period_start, effectiveEnd] ──
+  // Collect all overlapping exact matches; prefer explicit per_invoice periods with valid rate
+  // (so an overlapping broken cron period without billing_model/rate never shadows a valid period).
   let exactMatch: typeof periods[0] | null = null;
+  const exactCandidates: Array<typeof periods[0]> = [];
   for (let i = periods.length - 1; i >= 0; i--) {
     const p = periods[i];
     const start = new Date(p.period_start).getTime();
-    const end = new Date(p.period_end).getTime();
-    if (ts >= start && ts < end) {
-      exactMatch = p;
-      break;
+    const end = effectivePeriodEndMs(p.period_end);
+    if (ts >= start && ts <= end) {
+      exactCandidates.push(p);
     }
   }
+  if (exactCandidates.length > 0) {
+    exactMatch =
+      exactCandidates.find(
+        (p) => p.billing_model === "per_invoice" && typeof p.rate_snapshot === "number" && p.rate_snapshot > 0
+      ) ||
+      exactCandidates.find((p) => resolveModelForPeriod(p) === "per_invoice") ||
+      exactCandidates[0];
+  }
 
-  // ── Pass 2: Grace match — occurred_at within [period_end, period_end + grace) ──
-  // Checked FIRST logically because grace-period invoices belong to the period that
-  // just ended, UNLESS the license was already renewed (exactMatch exists AND
-  // exactMatch.created_at <= occurredAt).
+  // ── Pass 2: Grace match — occurred_at within (period_end, period_end + grace] ──
   if (graceDays > 0) {
-    for (let i = 0; i < periods.length; i++) {
+    for (let i = periods.length - 1; i >= 0; i--) {
       const p = periods[i];
-      const end = new Date(p.period_end).getTime();
+      const end = effectivePeriodEndMs(p.period_end);
       const graceEnd = end + (graceDays * 24 * 60 * 60 * 1000);
-      
-      if (ts >= end && ts < graceEnd) {
-        // We found a grace match. Does it override the exact match?
+
+      if (ts > end && ts <= graceEnd) {
         if (exactMatch) {
-          // If the invoice occurred AFTER the new exact match period was created,
-          // it belongs to the new period (Case 2: Renewed active cycle).
-          // If it occurred BEFORE the new period was created (e.g. offline invoice),
-          // it belongs to the old period's grace window (Case 3: Historical state).
-          const newPeriodCreated = exactMatch.created_at 
-            ? new Date(exactMatch.created_at).getTime() 
-            : new Date(exactMatch.period_start).getTime(); // Fallback if created_at is missing
-            
+          const newPeriodCreated = exactMatch.created_at
+            ? new Date(exactMatch.created_at).getTime()
+            : new Date(exactMatch.period_start).getTime();
+
           if (ts >= newPeriodCreated) {
-             return makeResult(exactMatch);
+            return makeResult(exactMatch);
           }
         }
         return makeResult(p);
@@ -322,14 +360,6 @@ export function resolveBillingPeriod(
 /**
  * Validates whether an occurred_at timestamp falls within a legitimate use window
  * for the license (active, expiring, or grace period).
- *
- * This does NOT check billing model — it only checks whether the POS was
- * legitimately usable at the given time.
- *
- * @param occurredAt  - When the invoice was finalized
- * @param issuedAt    - When the license was first issued
- * @param periods     - All billing periods for the license
- * @param graceDays   - Configured grace_days for the license
  */
 export function isWithinLegitimateUseWindow(
   occurredAt: Date,
@@ -339,21 +369,22 @@ export function isWithinLegitimateUseWindow(
 ): boolean {
   const ts = occurredAt.getTime();
 
-  // Must not be before license issuance
+  // Allow up to 24h clock skew / timezone difference on Day 1 relative to server issued_at
+  const CLOCK_SKEW_BUFFER_MS = 24 * 60 * 60 * 1000;
   if (issuedAt) {
     const issued = new Date(issuedAt).getTime();
-    if (ts < issued) return false;
+    if (ts < issued - CLOCK_SKEW_BUFFER_MS) return false;
   }
 
-  // Must fall within at least one billing period + grace window
+  // Must fall within at least one billing period + grace window (inclusive of end-of-day)
   for (const p of periods) {
-    const start = new Date(p.period_start).getTime();
-    const end = new Date(p.period_end).getTime();
+    const start = new Date(p.period_start).getTime() - CLOCK_SKEW_BUFFER_MS;
+    const end = effectivePeriodEndMs(p.period_end);
     const graceEnd = graceDays > 0
       ? end + (graceDays * 24 * 60 * 60 * 1000)
       : end;
 
-    if (ts >= start && ts < graceEnd) return true;
+    if (ts >= start && ts <= graceEnd) return true;
   }
 
   return false;
@@ -520,25 +551,58 @@ export async function getLicenseBillingSummary(
   const accruedPeriodIds = accruedPeriods.map((p: any) => p.id);
   const futurePeriodIds = futurePeriods.map((p: any) => p.id);
 
-  // ── Per-period usage aggregation ──
+  // ── Per-period usage aggregation (use unit_count so all metered units match across all views) ──
   const usageByPeriodAgg = await BillingUsage.aggregate([
     { $match: { license_id: licenseId } },
-    { $group: { _id: "$billing_period_id", count: { $sum: 1 }, total: { $sum: "$amount" } } }
+    {
+      $group: {
+        _id: "$billing_period_id",
+        count: { $sum: { $ifNull: ["$unit_count", 1] } },
+        total: { $sum: "$amount" },
+      },
+    },
   ]);
   const usageByPeriod: Record<string, { count: number; total: number }> = {};
-  usageByPeriodAgg.forEach((u: any) => { usageByPeriod[u._id] = { count: u.count, total: u.total }; });
+  let totalAllUsageCount = 0;
+  let totalAllUsageAmount = 0;
+  usageByPeriodAgg.forEach((u: any) => {
+    usageByPeriod[u._id] = { count: u.count, total: u.total };
+    totalAllUsageCount += u.count;
+    totalAllUsageAmount += u.total;
+  });
 
-  // ── Accrued usage (past+current periods only) ──
+  // Include any period that has started OR already has recorded usage (prevents hiding metered bills)
+  const effectiveAccruedPeriodIds = Array.from(
+    new Set([
+      ...accruedPeriodIds,
+      ...Object.keys(usageByPeriod).filter((pid) => (usageByPeriod[pid]?.count || 0) > 0),
+    ])
+  );
+
+  // ── Accrued usage (past+current periods + any period with metered usage) ──
   let accruedUsageCount = 0;
   let accruedUsageAmount = 0;
-  for (const pid of accruedPeriodIds) {
+  for (const pid of effectiveAccruedPeriodIds) {
     const u = usageByPeriod[pid];
-    if (u) { accruedUsageCount += u.count; accruedUsageAmount += u.total; }
+    if (u) {
+      accruedUsageCount += u.count;
+      accruedUsageAmount += u.total;
+    }
+  }
+  // Safety invariant: never underreport below total metered BillingUsage for this license
+  if (totalAllUsageCount > accruedUsageCount) {
+    accruedUsageCount = totalAllUsageCount;
+    accruedUsageAmount = totalAllUsageAmount;
   }
 
-  // ── Adjustments on accrued periods ──
+  // ── Adjustments on accrued periods + account-level adjustments (billing_period_id: null) ──
   const adjustments = await BillingAdjustment.find({
-    billing_period_id: { $in: accruedPeriodIds }
+    license_id: licenseId,
+    $or: [
+      { billing_period_id: { $in: effectiveAccruedPeriodIds } },
+      { billing_period_id: null },
+      { billing_period_id: { $exists: false } },
+    ],
   }).lean();
   const adjustmentDebits = (adjustments as any[])
     .filter((a: any) => a.type === "debit")
@@ -547,16 +611,23 @@ export async function getLicenseBillingSummary(
     .filter((a: any) => a.type === "credit" || a.type === "waiver")
     .reduce((sum: number, a: any) => sum + a.amount, 0);
 
-  // ── Payments applied to accrued balance ──
-  // Only count recurring payments whose billing_period_id is an accrued (past/current) period.
-  // One-time installation/lifetime setup payments and future-period allocations are excluded.
+  // ── Payments applied to accrued balance (handles both single-period and multi-period allocations) ──
+  const accruedIdSet = new Set(effectiveAccruedPeriodIds);
+  const futureOnlyIdSet = new Set(futurePeriodIds.filter((id: string) => !accruedIdSet.has(id)));
+  const isPaymentForAccrued = (p: any): boolean => {
+    if (accruedIdSet.has(p.billing_period_id)) return true;
+    if (Array.isArray(p.billing_period_ids) && p.billing_period_ids.some((id: string) => accruedIdSet.has(id))) {
+      return true;
+    }
+    return !futureOnlyIdSet.has(p.billing_period_id);
+  };
   const paymentsAppliedToAccrued = recurringPayments
-    .filter((p: any) => accruedPeriodIds.includes(p.billing_period_id))
+    .filter(isPaymentForAccrued)
     .reduce((sum: number, p: any) => sum + (p.amount_paid || 0), 0);
 
-  // Payments misallocated to future periods (informational)
+  // Payments misallocated solely to future periods (informational)
   const paymentsMisallocatedToFuture = recurringPayments
-    .filter((p: any) => futurePeriodIds.includes(p.billing_period_id))
+    .filter((p: any) => !isPaymentForAccrued(p) && futureOnlyIdSet.has(p.billing_period_id))
     .reduce((sum: number, p: any) => sum + (p.amount_paid || 0), 0);
 
   // ── Account Outstanding ──
@@ -570,10 +641,13 @@ export async function getLicenseBillingSummary(
     paymentsByPeriod[p.billing_period_id] = (paymentsByPeriod[p.billing_period_id] || 0) + (p.amount_paid || 0);
   });
 
-  // For display: unpaid periods by status (informational)
-  const unpaidPeriods = accruedPeriods.filter((p: any) =>
-    p.status !== "paid" && p.status !== "waived"
-  );
+  // For display: periods that actually still have unpaid balance or active unpaid status
+  const unpaidPeriods = accruedPeriods.filter((p: any) => {
+    const u = usageByPeriod[p.id];
+    const paid = Math.max(Number(p.amount_paid || 0), paymentsByPeriod[p.id] || 0);
+    if (u && u.total > paid) return true;
+    return p.status !== "paid" && p.status !== "waived";
+  });
 
   return {
     currentPeriod,

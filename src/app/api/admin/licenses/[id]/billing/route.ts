@@ -323,42 +323,46 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
     }
 
-    // ── Idempotently create the initial recurring billing period ────────
+    // ── Idempotently ensure active recurring billing period exists ──────
     if (isRecurringBillingEnabled(license.billing)) {
-      const existingPeriod = await LicenseBillingPeriod.findOne({
-        license_id: license.id,
-      }).session(session);
+      const effectiveModel = resolveBillingModel(license.billing);
+      const isPerInvoice = effectiveModel === "per_invoice";
 
-      if (!existingPeriod) {
-        const now = new Date();
-        const periodStart = license.issued_at ? new Date(license.issued_at) : now;
-        const fallbackEnd = calculatePeriodDates(
-          periodStart,
-          license.billing.cycle || "monthly"
-        ).period_end;
-        const periodEnd = license.expires_at ? new Date(license.expires_at) : fallbackEnd;
-        const effectiveModel = resolveBillingModel(license.billing);
-        const isPerInvoice = effectiveModel === "per_invoice";
+      if (isPerInvoice) {
+        const { ensureActivePerInvoicePeriod } = await import("@/lib/per-invoice-reconcile");
+        await ensureActivePerInvoicePeriod(license, session);
+      } else {
+        const existingPeriod = await LicenseBillingPeriod.findOne({
+          license_id: license.id,
+        }).session(session);
 
-        await LicenseBillingPeriod.create(
-          [
-            {
-              client_id: license.client_id,
-              license_id: license.id,
-              period_start: periodStart,
-              period_end: periodEnd,
-              due_at: periodStart,
-              amount_due: isPerInvoice ? 0 : license.billing.amount || 0,
-              currency: license.billing.currency || "PKR",
-              billing_model: effectiveModel,
-              rate_snapshot: isPerInvoice
-                ? license.billing.rate_per_invoice || 0
-                : undefined,
-              status: "unpaid",
-            },
-          ],
-          { session }
-        );
+        if (!existingPeriod) {
+          const now = new Date();
+          const periodStart = license.issued_at ? new Date(license.issued_at) : now;
+          const fallbackEnd = calculatePeriodDates(
+            periodStart,
+            license.billing.cycle || "monthly"
+          ).period_end;
+          const periodEnd = license.expires_at ? new Date(license.expires_at) : fallbackEnd;
+
+          await LicenseBillingPeriod.create(
+            [
+              {
+                client_id: license.client_id,
+                license_id: license.id,
+                period_start: periodStart,
+                period_end: periodEnd,
+                due_at: periodStart,
+                amount_due: license.billing.amount || 0,
+                currency: license.billing.currency || "PKR",
+                billing_model: effectiveModel,
+                rate_snapshot: license.billing.amount || 0,
+                status: "unpaid",
+              },
+            ],
+            { session }
+          );
+        }
       }
     }
 

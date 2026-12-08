@@ -104,50 +104,114 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ mode
     }
     const data = await mQuery.lean();
 
-    if (model === "license_billing_periods" && data.length > 0) {
-      const periodIds = data.map((d: any) => d.id);
-      
-      // Build a map of license_id -> billing model for fallback
-      const licenseIds = [...new Set(data.map((d: any) => d.license_id))];
-      const licenseDocs = await License.find({ id: { $in: licenseIds } }).select("id billing.model billing.rate_per_invoice").lean();
-      const licenseModelMap = new Map();
+    if (model === "license_billing_periods") {
+      // Auto-heal broken cron periods and backfill missing AnalyticsEvent sales for ALL active per_invoice licenses
+      // (even licenses that currently have 0 billing period rows!)
+      const activePerInvoiceLicenses = await License.find({
+        "billing.enabled": true,
+        "billing.model": "per_invoice",
+      }).lean<any[]>();
+
+      const eligiblePerInvoice = activePerInvoiceLicenses.filter(
+        (l: any) => l.billing?.recurring_enabled !== false
+      );
+
+      if (eligiblePerInvoice.length > 0) {
+        const { reconcileLicenseIfNeeded } = await import("@/lib/per-invoice-reconcile");
+        await Promise.all(
+          eligiblePerInvoice.map((lic) => reconcileLicenseIfNeeded(lic).catch(() => null))
+        );
+      }
+
+      // Reload periods after auto-reconciliation so newly created/repaired periods are included
+      const refreshedData: any[] =
+        eligiblePerInvoice.length > 0
+          ? await Model.find(query).limit(limit).lean()
+          : data;
+
+      if (refreshedData.length === 0) {
+        return NextResponse.json([]);
+      }
+
+      const licenseIds = [...new Set(refreshedData.map((d: any) => d.license_id).filter(Boolean))];
+      const licenseDocs = await License.find({ id: { $in: licenseIds } })
+        .select("id billing.model billing.rate_per_invoice")
+        .lean<any[]>();
+      const licenseModelMap = new Map<string, string>();
       licenseDocs.forEach((l: any) => licenseModelMap.set(l.id, l.billing?.model));
+
+      const periodIds = refreshedData.map((d: any) => d.id);
 
       const usageSummary = await BillingUsage.aggregate([
         { $match: { billing_period_id: { $in: periodIds } } },
         { $group: { _id: "$billing_period_id", count: { $sum: { $ifNull: ["$unit_count", 1] } }, total_amount: { $sum: "$amount" } } }
       ]);
-      const usageMap = new Map();
-      usageSummary.forEach(u => usageMap.set(u._id, u));
+      const usageMap = new Map<string, { count: number; total_amount: number }>();
+      usageSummary.forEach((u: any) => usageMap.set(u._id, u));
 
-      const payments = await LicensePayment.find({ billing_period_id: { $in: periodIds } }).lean();
-      const adjustments = await BillingAdjustment.find({ billing_period_id: { $in: periodIds } }).lean();
-      
-      const { deriveOutstanding, deriveEffectiveStatus } = await import("@/lib/billing");
+      const rawPayments = await LicensePayment.find({ license_id: { $in: licenseIds } }).lean<any[]>();
+      const adjustments = await BillingAdjustment.find({ license_id: { $in: licenseIds } }).lean<any[]>();
 
-      data.forEach((d: any) => {
-        // Use period's billing_model if set, otherwise fallback to the license's model
+      const { deriveOutstanding, deriveEffectiveStatus, isSetupPayment } = await import("@/lib/billing");
+      const recurringPayments = rawPayments.filter((p: any) => !isSetupPayment(p));
+
+      // Attach account-level adjustments (billing_period_id: null) to the latest accrued period per license
+      const latestPeriodByLicense = new Map<string, string>();
+      const nowMs = Date.now();
+      for (const d of refreshedData) {
+        const startMs = new Date(d.period_start).getTime();
+        if (startMs <= nowMs) {
+          const prevId = latestPeriodByLicense.get(d.license_id);
+          const prevDoc = prevId ? refreshedData.find((x: any) => x.id === prevId) : null;
+          if (!prevDoc || startMs >= new Date(prevDoc.period_start).getTime()) {
+            latestPeriodByLicense.set(d.license_id, d.id);
+          }
+        }
+      }
+
+      refreshedData.forEach((d: any) => {
         const effectiveModel = d.billing_model || licenseModelMap.get(d.license_id) || "fixed";
-        
+
         if (effectiveModel === "per_invoice") {
           const usage = usageMap.get(d.id) || { count: 0, total_amount: 0 };
-          const periodPayments = payments.filter((p: any) => p.billing_period_id === d.id);
-          const periodAdjustments = adjustments.filter((a: any) => a.billing_period_id === d.id);
-          
-          const totalPaid = periodPayments.reduce((sum, p) => sum + (p.amount_paid || 0), 0);
-          
-          // Inject dynamic summary properties
+          const directPayments = recurringPayments.filter(
+            (p: any) =>
+              p.billing_period_id === d.id &&
+              (!Array.isArray(p.billing_period_ids) || p.billing_period_ids.length <= 1)
+          );
+          const directPaid = directPayments.reduce((sum: number, p: any) => sum + (p.amount_paid || 0), 0);
+          // For multi-period payments, LicenseBillingPeriod.amount_paid holds the exact per-period FIFO allocation
+          const hasMultiPeriodPayment = recurringPayments.some(
+            (p: any) => Array.isArray(p.billing_period_ids) && p.billing_period_ids.length > 1 && p.billing_period_ids.includes(d.id)
+          );
+          const totalPaid = hasMultiPeriodPayment
+            ? Math.max(Number(d.amount_paid || 0), directPaid)
+            : Math.max(directPaid, Number(d.amount_paid || 0));
+
+          const periodAdjustments = adjustments.filter(
+            (a: any) =>
+              a.license_id === d.license_id &&
+              (a.billing_period_id === d.id ||
+                (!a.billing_period_id && latestPeriodByLicense.get(d.license_id) === d.id))
+          );
+
+          const adjNet = periodAdjustments.reduce(
+            (sum: number, adj: any) => sum + (adj.type === "debit" ? adj.amount : -adj.amount),
+            0
+          );
+          const adjustedCharges = Math.max(0, usage.total_amount + adjNet);
+
+          d.billing_model = "per_invoice";
           d.invoice_count = usage.count;
           d.usage_charges = usage.total_amount;
-          
-          d.amount_due = usage.total_amount + periodAdjustments.reduce((sum, adj) => sum + (adj.type === "debit" ? adj.amount : -adj.amount), 0);
+          d.amount_due = adjustedCharges;
           d.amount_paid = totalPaid;
-          d.outstanding = deriveOutstanding(usage.total_amount, periodAdjustments, totalPaid);
-          
-          // Derive effective status from actual ledger — DO NOT trust stored status
-          d.effective_status = deriveEffectiveStatus(usage.total_amount, totalPaid);
+          d.outstanding = Math.max(0, deriveOutstanding(usage.total_amount, periodAdjustments, totalPaid));
+          d.effective_status = deriveEffectiveStatus(adjustedCharges, totalPaid);
         }
       });
+
+      return NextResponse.json(refreshedData);
     }
 
     if (model === "licenses" && data.length > 0) {

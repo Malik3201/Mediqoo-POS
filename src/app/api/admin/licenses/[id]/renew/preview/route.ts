@@ -7,6 +7,7 @@ import BillingUsage from "@/models/BillingUsage";
 import LicensePayment from "@/models/LicensePayment";
 import BillingAdjustment from "@/models/BillingAdjustment";
 import { calculateRenewalDates, deriveOutstanding, resolveBillingModel, isSetupPayment } from "@/lib/billing";
+import { reconcileLicenseIfNeeded } from "@/lib/per-invoice-reconcile";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
@@ -20,6 +21,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const license = await License.findOne({ id }).lean();
     if (!license) throw new Error("License not found");
     if (!license.billing?.enabled) throw new Error("Billing is not enabled for this license");
+
+    if (resolveBillingModel(license.billing) === "per_invoice") {
+      await reconcileLicenseIfNeeded(license).catch(() => {});
+    }
 
     const allPeriods = await LicenseBillingPeriod.find({ license_id: license.id }).lean();
     if (allPeriods.length === 0) throw new Error("No billing periods found");
