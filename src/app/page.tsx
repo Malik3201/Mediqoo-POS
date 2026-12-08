@@ -1,24 +1,36 @@
 import { Header } from "@/components/landing/Header";
 import { Hero } from "@/components/landing/Hero";
-import { DemoVideo } from "@/components/landing/DemoVideo";
+import { ChallengeAndIntro } from "@/components/landing/ChallengeAndIntro";
 import { Features } from "@/components/landing/Features";
-import { Benefits } from "@/components/landing/Benefits";
-import { Testimonials } from "@/components/landing/Testimonials";
+import { PakistanAndPricing } from "@/components/landing/PakistanAndPricing";
+import { FaqAndFinalCta } from "@/components/landing/FaqAndFinalCta";
 import { Footer } from "@/components/landing/Footer";
 import { FeedbackModal } from "@/components/landing/FeedbackModal";
+import {
+  getLatestPublicAndroidPosRelease,
+  getLatestPublicWindowsPosRelease,
+} from "@/lib/public-releases";
 
-export const revalidate = 60; // Revalidate the page every 60 seconds
+export const revalidate = 60;
 
-export default function Home() {
+export default async function Home() {
+  const [androidRelease, windowsRelease] = await Promise.all([
+    getLatestPublicAndroidPosRelease(),
+    getLatestPublicWindowsPosRelease(),
+  ]);
+
   return (
-    <div className="flex min-h-screen flex-col bg-background selection:bg-primary/20 selection:text-primary">
+    <div className="flex min-h-screen flex-col bg-white text-slate-900 selection:bg-orange-100 selection:text-[#C2410C]">
       <Header />
       <main className="flex-1">
-        <Hero />
-        <DemoVideo />
+        <Hero
+          androidVersion={androidRelease?.version ?? null}
+          windowsVersion={windowsRelease?.version ?? null}
+        />
+        <ChallengeAndIntro />
         <Features />
-        <Benefits />
-        <Testimonials />
+        <PakistanAndPricing />
+        <FaqAndFinalCta />
       </main>
       <Footer />
       <FeedbackModal />

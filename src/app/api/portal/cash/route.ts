@@ -103,16 +103,32 @@ export async function GET(_req: NextRequest) {
     for (const ev of todayEvents) {
       const p = ev.payload || {};
       if (ev.type === "sale.completed") {
-        const amt = Number(p.netSales ?? p.net_sales ?? p.grossSales ?? p.gross_sales ?? p.total ?? 0);
+        const amt = Number(p.totalBilled ?? p.netSales ?? p.net_sales ?? p.grossSales ?? p.gross_sales ?? p.total ?? 0);
+        const mix = p.mixedPaymentBreakdown || p.mixed_payment_breakdown;
         const m = (p.paymentMethod || p.payment_method || "cash").toLowerCase();
-        if (m === "cash") todayCashSales += amt;
-        else if (m === "card") todayCardSales += amt;
-        else if (m === "wallet" || m === "bank") todayWalletSales += amt;
-        else if (m === "credit" || m === "khata") todayCreditSales += amt;
+        if (mix && typeof mix === "object") {
+          todayCashSales += Math.max(0, Number(mix.cash) || 0);
+          todayCardSales += Math.max(0, Number(mix.card) || 0);
+          todayWalletSales += Math.max(0, Number(mix.wallet) || 0);
+          todayCreditSales += Math.max(0, Number(mix.credit) || 0);
+        } else if (m === "cash") {
+          todayCashSales += amt;
+        } else if (m === "card") {
+          todayCardSales += amt;
+        } else if (m === "wallet" || m === "bank") {
+          todayWalletSales += amt;
+        } else if (m === "credit" || m === "khata" || m === "cod_pending") {
+          todayCreditSales += amt;
+        }
       } else if (ev.type === "sale.returned") {
-        const amt = Number(p.returnAmount ?? p.return_amount ?? p.total ?? 0);
+        const amt = Number(p.totalRefunded ?? p.returnAmount ?? p.return_amount ?? p.total ?? 0);
+        const rb = p.refundBreakdown || p.refund_breakdown;
         const m = (p.refundMethod || p.refund_method || p.refund || "cash").toLowerCase();
-        if (m === "cash") todayCashRefunds += amt;
+        if (rb && typeof rb === "object") {
+          todayCashRefunds += Math.max(0, Number(rb.cash) || 0);
+        } else if (m === "cash") {
+          todayCashRefunds += amt;
+        }
       } else if (ev.type === "khata.payment") {
         const amt = Number(p.amount ?? 0);
         if ((p.method || "cash").toLowerCase() === "cash") todayCashReceipts += amt;
@@ -122,7 +138,10 @@ export async function GET(_req: NextRequest) {
       }
     }
 
-    const todayExpensesTotal = todayExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    // Only subtract physical cash operating expenses from physical cash drawer balance
+    const todayExpensesTotal = todayExpenses
+      .filter((e) => !e?.method || String(e.method).toLowerCase() === "cash")
+      .reduce((s, e) => s + (Number(e.amount) || 0), 0);
     const derivedExpectedCash = Math.round(
       (todayCashSales +
         todayCashReceipts -

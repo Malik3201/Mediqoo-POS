@@ -106,7 +106,6 @@ export async function GET(req: NextRequest) {
             occurred_at: { $gte: liveStartUtc, $lte: endUtc },
           })
             .sort({ occurred_at: -1 })
-            .limit(1000)
             .lean<any[]>()
         : Promise.resolve([] as any[]),
       liveStartUtc.getTime() <= endUtc.getTime()
@@ -311,8 +310,22 @@ export async function GET(req: NextRequest) {
         totalDiscounts += disc;
         netSales += net;
 
+        const mix = p.mixedPaymentBreakdown || p.mixed_payment_breakdown;
         const pm = String(p.paymentMethod ?? p.payment_method ?? "cash").toLowerCase();
-        if (pm.includes("credit") || pm.includes("khata") || Number(p.credit_amount || p.creditAmount || 0) > 0) {
+        if (mix && typeof mix === "object") {
+          const mCash = Math.max(0, Number(mix.cash) || 0);
+          const mCard = Math.max(0, Number(mix.card) || 0);
+          const mWallet = Math.max(0, Number(mix.wallet) || 0);
+          const mCredit = Math.max(0, Number(mix.credit) || 0);
+          if (mCash > 0) { paymentBreakdown.cash.count += 1; paymentBreakdown.cash.amount += mCash; }
+          if (mCard > 0) { paymentBreakdown.card.count += 1; paymentBreakdown.card.amount += mCard; }
+          if (mWallet > 0) { paymentBreakdown.wallet.count += 1; paymentBreakdown.wallet.amount += mWallet; }
+          if (mCredit > 0) { paymentBreakdown.credit.count += 1; paymentBreakdown.credit.amount += mCredit; }
+        } else if (pm === "cod_pending") {
+          // Uncollected COD invoice is pending receivable, not upfront cash
+          paymentBreakdown.credit.count += 1;
+          paymentBreakdown.credit.amount += net;
+        } else if (pm.includes("credit") || pm.includes("khata") || Number(p.credit_amount || p.creditAmount || 0) > 0) {
           paymentBreakdown.credit.count += 1;
           paymentBreakdown.credit.amount += Number(p.credit_amount || p.creditAmount || net);
           if (Number(p.paid_amount || p.paidAmount || 0) > 0) {

@@ -1,73 +1,156 @@
 import Link from "next/link";
-import { Pill } from "lucide-react";
+import { MessageCircle, Globe, Smartphone, Monitor, ShieldCheck, ArrowUpRight } from "lucide-react";
+import { BrandLogo } from "./BrandLogo";
+
+const WHATSAPP_URL =
+  "https://wa.me/923224262862?text=Assalam%20o%20Alaikum%2C%20I%20would%20like%20details%20and%20a%20demo%20of%20AivraSolPOS.";
 
 export function Footer() {
   return (
-    <footer className="bg-background border-t border-border">
-      <div className="container mx-auto px-4 py-12 md:px-6 md:py-16">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-4 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary">
-                <Pill className="h-5 w-5 text-primary-foreground" />
-              </div>
-              <span className="text-xl font-bold tracking-tight text-foreground">
-                Aivrasol <span className="text-primary">POS</span>
-              </span>
-            </Link>
-            <p className="max-w-xs text-sm text-muted-foreground">
-              The comprehensive Point of Sale system designed specifically for modern pharmacies. Fast, reliable, and secure.
+    <footer className="border-t border-stone-800 bg-[#141210] text-stone-300">
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="grid gap-12 lg:grid-cols-12">
+          {/* Brand Column */}
+          <div className="space-y-5 lg:col-span-5">
+            <BrandLogo href="/" variant="dark" size="md" />
+            <p className="max-w-md text-sm leading-relaxed text-stone-400">
+              <strong className="font-semibold text-white">AivraSolPOS: Smart Pharmacy Management, Made Simple.</strong>{" "}
+              Built specifically for pharmacies and medical stores across Pakistan — combining billing,
+              a 42,000+ medicine catalog, smart purchasing, Khata &amp; supplier ledgers, Owner App,
+              Mobile App, AI Assistant, and WhatsApp alerts.
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#C2410C]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                +92 322 4262862
+              </a>
+              <a
+                href="https://aivrasol.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-900/80 px-4 py-2.5 text-sm font-medium text-stone-200 transition-colors hover:border-orange-500/60 hover:text-white"
+              >
+                <Globe className="h-4 w-4 text-orange-400" />
+                aivrasol.com
+                <ArrowUpRight className="h-3.5 w-3.5 opacity-60" />
+              </a>
+            </div>
           </div>
 
-          <div>
-            <h3 className="mb-4 text-sm font-semibold text-foreground">Product</h3>
-            <ul className="space-y-3 text-sm text-muted-foreground">
-              <li><Link href="#features" className="hover:text-primary transition-colors">Features</Link></li>
-              <li><Link href="#benefits" className="hover:text-primary transition-colors">Benefits</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Pricing</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Changelog</Link></li>
+          {/* Downloads & Apps */}
+          <div className="space-y-4 lg:col-span-3">
+            <h3 className="font-display text-xs font-bold uppercase tracking-widest text-orange-400">
+              Downloads &amp; Apps
+            </h3>
+            <ul className="space-y-2.5 text-sm">
+              <li>
+                <Link
+                  href="/android-app"
+                  className="inline-flex items-center gap-2 text-stone-300 transition-colors hover:text-white"
+                >
+                  <Smartphone className="h-4 w-4 text-orange-400" />
+                  AivraSol POS Android App (APK)
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/download"
+                  className="inline-flex items-center gap-2 text-stone-300 transition-colors hover:text-white"
+                >
+                  <Monitor className="h-4 w-4 text-stone-400" />
+                  Windows Desktop POS
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/portal/login"
+                  className="inline-flex items-center gap-2 text-stone-300 transition-colors hover:text-white"
+                >
+                  <ShieldCheck className="h-4 w-4 text-stone-400" />
+                  Owner Portal Login
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/auth"
+                  className="text-stone-400 transition-colors hover:text-white"
+                >
+                  Administrator Console
+                </Link>
+              </li>
             </ul>
           </div>
 
-          <div>
-            <h3 className="mb-4 text-sm font-semibold text-foreground">Company</h3>
-            <ul className="space-y-3 text-sm text-muted-foreground">
-              <li><Link href="#" className="hover:text-primary transition-colors">About Us</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Careers</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Contact</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Partners</Link></li>
+          {/* Product Navigation */}
+          <div className="space-y-4 lg:col-span-2">
+            <h3 className="font-display text-xs font-bold uppercase tracking-widest text-orange-400">
+              Platform
+            </h3>
+            <ul className="space-y-2.5 text-sm text-stone-400">
+              <li>
+                <Link href="/#why-pharmacy-software" className="transition-colors hover:text-white">
+                  Why AivraSolPOS
+                </Link>
+              </li>
+              <li>
+                <Link href="/#features" className="transition-colors hover:text-white">
+                  12 Core Modules
+                </Link>
+              </li>
+              <li>
+                <Link href="/#pricing" className="transition-colors hover:text-white">
+                  Pakistan Pricing
+                </Link>
+              </li>
+              <li>
+                <Link href="/#choose-right-pos" className="transition-colors hover:text-white">
+                  Buying Guide
+                </Link>
+              </li>
+              <li>
+                <Link href="/#faq" className="transition-colors hover:text-white">
+                  FAQs
+                </Link>
+              </li>
             </ul>
           </div>
 
-          <div>
-            <h3 className="mb-4 text-sm font-semibold text-foreground">Legal</h3>
-            <ul className="space-y-3 text-sm text-muted-foreground">
-              <li><Link href="#" className="hover:text-primary transition-colors">Privacy Policy</Link></li>
-              <li><Link href="#" className="hover:text-primary transition-colors">Terms of Service</Link></li>
-            </ul>
+          {/* Transparent Pricing Box */}
+          <div className="lg:col-span-2">
+            <div className="rounded-2xl border border-stone-800 bg-stone-900/70 p-4 space-y-3">
+              <p className="font-display text-xs font-bold uppercase tracking-widest text-orange-400">
+                Published Pricing
+              </p>
+              <div>
+                <p className="text-xs text-stone-400">Monthly Subscription</p>
+                <p className="font-display text-xl font-extrabold text-white tabular-nums">
+                  Rs 1,990
+                </p>
+              </div>
+              <div className="h-px bg-stone-800" />
+              <div>
+                <p className="text-xs text-stone-400">One-Time Installation</p>
+                <p className="font-display text-lg font-bold text-stone-200 tabular-nums">
+                  Rs 5,000
+                </p>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="mt-12 border-t border-border pt-8 text-center md:flex md:items-center md:justify-between md:text-left">
-          <p className="text-sm text-muted-foreground">
-            &copy; {new Date().getFullYear()} Aivrasol Solutions. All rights reserved.
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-stone-800/90 pt-8 text-xs text-stone-500 sm:flex-row">
+          <p>© {new Date().getFullYear()} AivraSol. All rights reserved. Pharmacy Management Software in Pakistan.</p>
+          <p className="text-stone-400">
+            WhatsApp Support:{" "}
+            <a href={WHATSAPP_URL} className="font-semibold text-orange-400 hover:underline">
+              +92 322 4262862
+            </a>
           </p>
-          <div className="mt-4 flex justify-center space-x-6 md:mt-0">
-            {/* Social Links Placeholders */}
-            <Link href="#" className="text-muted-foreground hover:text-primary">
-              <span className="sr-only">Facebook</span>
-              <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path fillRule="evenodd" d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" clipRule="evenodd" />
-              </svg>
-            </Link>
-            <Link href="#" className="text-muted-foreground hover:text-primary">
-              <span className="sr-only">Twitter</span>
-              <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M8.29 20.251c7.547 0 11.675-6.253 11.675-11.675 0-.178 0-.355-.012-.53A8.348 8.348 0 0022 5.92a8.19 8.19 0 01-2.357.646 4.118 4.118 0 001.804-2.27 8.224 8.224 0 01-2.605.996 4.107 4.107 0 00-6.993 3.743 11.65 11.65 0 01-8.457-4.287 4.106 4.106 0 001.27 5.477A4.072 4.072 0 012.8 9.713v.052a4.105 4.105 0 003.292 4.022 4.095 4.095 0 01-1.853.07 4.108 4.108 0 003.834 2.85A8.233 8.233 0 012 18.407a11.616 11.616 0 006.29 1.84" />
-              </svg>
-            </Link>
-          </div>
         </div>
       </div>
     </footer>

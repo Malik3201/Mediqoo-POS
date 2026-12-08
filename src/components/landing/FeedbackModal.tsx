@@ -128,7 +128,7 @@ export function FeedbackModal() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-2xl z-50 transition-transform hover:scale-110"
+          className="fixed bottom-6 right-6 z-50 h-14 w-14 rounded-full bg-[#EA580C] text-white shadow-[0_10px_28px_rgba(234,88,12,0.4)] transition-all hover:scale-105 hover:bg-[#C2410C]"
           size="icon"
         >
           <MessageSquarePlus className="h-6 w-6" />
@@ -269,7 +269,7 @@ export function FeedbackModal() {
             )}
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
+          <Button type="submit" className="w-full rounded-xl bg-[#EA580C] text-white hover:bg-[#C2410C]" disabled={isSubmitting}>
             {isSubmitting ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -120,7 +120,14 @@ export async function proxy(req: NextRequest) {
   }
 
   // Protect admin routes — everything except public routes (and secret-authenticated internal webhooks)
+  const isStaticPublicAsset =
+    pathname.startsWith("/images/") ||
+    pathname.startsWith("/downloads/") ||
+    pathname.startsWith("/pos/") ||
+    /\.(png|jpg|jpeg|webp|svg|ico|gif|woff2|woff|apk|zip|txt|xml|webmanifest)$/i.test(pathname);
+
   const isPublicRoute =
+    isStaticPublicAsset ||
     pathname.startsWith("/api/public") ||
     pathname.startsWith("/api/v1/public") ||
     pathname.startsWith("/api/internal/storefront") ||
@@ -129,6 +136,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/api/portal") || // portal APIs handled above or are public
     pathname.startsWith("/portal") ||     // portal pages handled above
     pathname.startsWith("/download") ||
+    pathname.startsWith("/android-app") ||
     pathname.startsWith("/demo") ||
     pathname === "/";
 
