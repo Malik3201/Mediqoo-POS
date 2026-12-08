@@ -28,16 +28,6 @@ export function Header() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const isHome = pathname === "/";
-  const anchor = (hash: string) => (isHome ? hash : `/${hash}`);
-
-  const navLinks = [
-    { label: "Why AivraSolPOS", href: anchor("#why-pharmacy-software") },
-    { label: "12 Features", href: anchor("#features") },
-    { label: "Pricing", href: anchor("#pricing") },
-    { label: "FAQ", href: anchor("#faq") },
-  ];
-
   return (
     <header
       className={`sticky top-0 z-50 w-full transition-all duration-300 ${
@@ -46,25 +36,16 @@ export function Header() {
           : "bg-white/85 backdrop-blur-sm border-b border-stone-200/60"
       }`}
     >
-      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[74px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <BrandLogo href="/" variant="light" size="md" />
 
-        {/* Desktop Nav */}
-        <nav className="hidden items-center gap-1 lg:flex">
-          {navLinks.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-orange-50/80 hover:text-[#EA580C]"
-            >
-              {item.label}
-            </Link>
-          ))}
+        {/* Desktop Actions & Product Destinations */}
+        <div className="hidden items-center gap-1.5 md:flex">
           <Link
             href="/android-app"
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${
               pathname === "/android-app"
-                ? "bg-orange-50 text-[#EA580C]"
+                ? "bg-orange-50 text-[#EA580C] ring-1 ring-orange-200/80"
                 : "text-slate-700 hover:bg-orange-50/80 hover:text-[#EA580C]"
             }`}
           >
@@ -72,32 +53,31 @@ export function Header() {
             Android App
             <span className="h-1.5 w-1.5 rounded-full bg-[#EA580C]" />
           </Link>
+
           <Link
             href="/download"
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-medium transition-all duration-200 ${
               pathname === "/download"
-                ? "bg-orange-50 text-[#EA580C] font-semibold"
-                : "text-slate-600 hover:bg-orange-50/80 hover:text-[#EA580C]"
+                ? "bg-orange-50 text-[#EA580C] font-semibold ring-1 ring-orange-200/80"
+                : "text-slate-600 hover:bg-stone-100/80 hover:text-slate-900"
             }`}
           >
             <Monitor className="h-4 w-4" />
             Windows POS
           </Link>
-        </nav>
 
-        {/* Desktop Actions */}
-        <div className="hidden items-center gap-2.5 lg:flex">
           <Link
             href="/portal/login"
-            className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
+            className="rounded-xl px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-stone-100/80 hover:text-slate-900"
           >
             Owner Portal
           </Link>
+
           <a
             href={WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_10px_rgba(234,88,12,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#C2410C] hover:shadow-[0_6px_18px_rgba(234,88,12,0.34)] active:translate-y-0"
+            className="ml-2 inline-flex items-center gap-2 rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-semibold text-white shadow-[0_2px_10px_rgba(234,88,12,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#C2410C] hover:shadow-[0_6px_18px_rgba(234,88,12,0.34)] active:translate-y-0"
           >
             <MessageCircle className="h-4 w-4" />
             WhatsApp Demo
@@ -106,7 +86,7 @@ export function Header() {
         </div>
 
         {/* Mobile Menu Button */}
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex items-center gap-2 md:hidden">
           <Link
             href="/android-app"
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 py-2 text-xs font-semibold text-white shadow-xs"
@@ -127,19 +107,8 @@ export function Header() {
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="border-t border-stone-200 bg-white px-4 pb-5 pt-3 shadow-lg lg:hidden">
-          <nav className="flex flex-col gap-1">
-            {navLinks.map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-orange-50 hover:text-[#EA580C]"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <div className="my-2 h-px bg-stone-100" />
+        <div className="border-t border-stone-200 bg-white px-4 pb-5 pt-3 shadow-lg md:hidden">
+          <nav className="flex flex-col gap-1.5">
             <Link
               href="/android-app"
               onClick={() => setMobileOpen(false)}
