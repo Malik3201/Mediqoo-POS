@@ -580,9 +580,35 @@ export async function PATCH(req: NextRequest) {
       summary = `Extended trial license ${lic.license_key} by +${days} day(s) until ${nextExpiry.toLocaleDateString()}`;
     } else if (action === "convert_full") {
       const days = Math.min(3650, Math.max(30, Number(body?.full_days || 365)));
+      const activeSeatCount = await LicenseSeat.countDocuments({ license_id: lic.id });
+      const rawSeats = body?.seats;
+      let allocatedSeats = Math.max(1, Number(lic.seats || 1));
+      if (rawSeats !== undefined && rawSeats !== null && rawSeats !== "") {
+        const parsedSeats = Math.floor(Number(rawSeats));
+        if (!Number.isFinite(parsedSeats) || parsedSeats < 1 || parsedSeats > 100) {
+          return NextResponse.json(
+            { ok: false, error: "Seats must be a whole number between 1 and 100." },
+            { status: 400 }
+          );
+        }
+        if (parsedSeats < activeSeatCount) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: `Cannot set seats to ${parsedSeats} because ${activeSeatCount} terminal(s) are already registered on this license.`,
+            },
+            { status: 400 }
+          );
+        }
+        allocatedSeats = parsedSeats;
+      } else if (allocatedSeats < activeSeatCount) {
+        allocatedSeats = activeSeatCount;
+      }
+
       const nextExpiry = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
       lic.expires_at = nextExpiry;
       lic.status = "active";
+      lic.seats = allocatedSeats;
       lic.features = {
         ...(lic.features || {}),
         is_trial: false,
@@ -609,12 +635,41 @@ export async function PATCH(req: NextRequest) {
         linkedLead.commission_pct = commPct;
         linkedLead.commission_amount = computeCommissionAmount(dealAmt, commPct);
         linkedLead.verified_days = days;
+        linkedLead.verified_seats = allocatedSeats;
         linkedLead.completed_at = now;
         linkedLead.completed_by = actor.userId;
         linkedLead.completed_by_name = actor.name;
         await linkedLead.save();
       }
-      summary = `Converted trial license ${lic.license_key} to Full Active License (${days} days)`;
+      summary = `Converted trial license ${lic.license_key} to Full Active License (${days} days, ${allocatedSeats} ${allocatedSeats === 1 ? "seat" : "seats"})`;
+    } else if (action === "update_seats") {
+      if (actor.isSalesAgent) {
+        return NextResponse.json(
+          { ok: false, error: "Forbidden: only Super Admin can change seat allocation." },
+          { status: 403 }
+        );
+      }
+      const activeSeatCount = await LicenseSeat.countDocuments({ license_id: lic.id });
+      const parsedSeats = Math.floor(Number(body?.seats));
+      if (!Number.isFinite(parsedSeats) || parsedSeats < 1 || parsedSeats > 100) {
+        return NextResponse.json(
+          { ok: false, error: "Seats must be a whole number between 1 and 100." },
+          { status: 400 }
+        );
+      }
+      if (parsedSeats < activeSeatCount) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Cannot set seats to ${parsedSeats} because ${activeSeatCount} terminal(s) are already registered on this license.`,
+          },
+          { status: 400 }
+        );
+      }
+      lic.seats = parsedSeats;
+      lic.license_version = Number(lic.license_version || 1) + 1;
+      await lic.save();
+      summary = `Updated seat allocation for license ${lic.license_key} to ${parsedSeats} ${parsedSeats === 1 ? "seat" : "seats"}`;
     } else if (action === "suspend") {
       lic.status = "suspended";
       lic.license_version = Number(lic.license_version || 1) + 1;
@@ -635,7 +690,7 @@ export async function PATCH(req: NextRequest) {
       entity_type: "quick_trial",
       entity_id: lic.id,
       summary,
-      metadata: { license_key: lic.license_key, expires_at: lic.expires_at, status: lic.status },
+      metadata: { license_key: lic.license_key, expires_at: lic.expires_at, status: lic.status, seats: lic.seats },
     });
 
     return NextResponse.json({
@@ -645,6 +700,7 @@ export async function PATCH(req: NextRequest) {
         license_key: lic.license_key,
         status: lic.status,
         expires_at: lic.expires_at,
+        seats: lic.seats,
         is_trial: Boolean(lic.features?.is_trial),
       },
     });

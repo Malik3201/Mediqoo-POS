@@ -846,7 +846,17 @@ export default function LicensesPage() {
                       {r.projects?.name}
                     </TableCell>
                     <TableCell>{r.clients?.name ?? "—"}</TableCell>
-                    <TableCell>{r.seats}</TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        onClick={() => setTerminalLicense(r)}
+                        className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold hover:bg-muted transition"
+                        title="Manage terminals & edit allotted seats"
+                      >
+                        <Monitor className="h-3 w-3 text-muted-foreground" />
+                        {r.seats}
+                      </button>
+                    </TableCell>
                     <TableCell>
                       {r.expires_at ? format(new Date(r.expires_at), "dd/MM/yyyy") : "Never"}
                     </TableCell>
@@ -1887,6 +1897,9 @@ export default function LicensesPage() {
         <TerminalsModal
           license={terminalLicense}
           onClose={() => setTerminalLicense(null)}
+          onSeatsUpdated={(nextSeats) =>
+            setTerminalLicense((prev) => (prev ? { ...prev, seats: nextSeats } : prev))
+          }
         />
       )}
 
@@ -2605,11 +2618,46 @@ type Seat = {
   last_seen_at: string;
 };
 
-function TerminalsModal({ license, onClose }: { license: License; onClose: () => void }) {
+function TerminalsModal({
+  license,
+  onClose,
+  onSeatsUpdated,
+}: {
+  license: License;
+  onClose: () => void;
+  onSeatsUpdated?: (nextSeats: number) => void;
+}) {
   const { data: seats = [], isLoading, refetch } = useDataQuery("license_seats", {
     license_id: license.id,
   });
   const { mutateAsync: mutateSeat } = useDataMutation("license_seats");
+  const { mutateAsync: mutateLicense } = useDataMutation("licenses");
+  const [seatLimitInput, setSeatLimitInput] = useState(String(license.seats || 1));
+  const [savingSeats, setSavingSeats] = useState(false);
+
+  useEffect(() => {
+    setSeatLimitInput(String(license.seats || 1));
+  }, [license.seats]);
+
+  async function saveSeatAllocation() {
+    const minSeats = Math.max(1, sortedSeats.length);
+    const parsed = Math.floor(Number(seatLimitInput));
+    if (!Number.isFinite(parsed) || parsed < minSeats || parsed > 100) {
+      toast.error(`Seats must be between ${minSeats} and 100.`);
+      return;
+    }
+    if (parsed === license.seats) return;
+    setSavingSeats(true);
+    try {
+      await mutateLicense({ method: "PATCH", id: license.id, data: { seats: parsed } });
+      toast.success(`Seat limit updated to ${parsed} ${parsed === 1 ? "seat" : "seats"}`);
+      onSeatsUpdated?.(parsed);
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to update seat limit");
+    } finally {
+      setSavingSeats(false);
+    }
+  }
 
   async function releaseTerminal(seat: Seat) {
     if (
@@ -2641,10 +2689,35 @@ function TerminalsModal({ license, onClose }: { license: License; onClose: () =>
             Terminals — {license.projects?.name ?? license.id}
           </DialogTitle>
         </DialogHeader>
-        <p className="text-xs text-muted-foreground">
-          Seat capacity: <strong>{sortedSeats.length}</strong> / {license.seats} used.
-          Deleting a terminal does <strong>not</strong> reuse its number — the next terminal receives a higher number.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
+          <p className="text-xs text-muted-foreground">
+            Seat capacity: <strong>{sortedSeats.length}</strong> / <strong>{license.seats}</strong> used.
+            Deleting a terminal does <strong>not</strong> reuse its number — the next terminal receives a higher number.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <Label htmlFor="edit-license-seats" className="text-xs font-semibold whitespace-nowrap">
+              Allotted Seats:
+            </Label>
+            <Input
+              id="edit-license-seats"
+              type="number"
+              min={Math.max(1, sortedSeats.length)}
+              max={100}
+              value={seatLimitInput}
+              onChange={(e) => setSeatLimitInput(e.target.value)}
+              className="h-8 w-20 font-mono text-xs font-bold"
+            />
+            <Button
+              type="button"
+              size="sm"
+              className="h-8"
+              disabled={savingSeats || Math.floor(Number(seatLimitInput)) === license.seats}
+              onClick={() => void saveSeatAllocation()}
+            >
+              {savingSeats ? "Saving…" : "Save"}
+            </Button>
+          </div>
+        </div>
         <div className="rounded-lg border overflow-auto max-h-[50vh]">
           <Table>
             <TableHeader>

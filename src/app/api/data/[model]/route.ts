@@ -356,13 +356,29 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ mo
       }
     }
 
-    // When a license's expiry, status, grace_until, or features change via generic PATCH,
+    // Validate seat capacity updates so seats never drop below already-registered terminals
+    if (model === "licenses" && "seats" in body) {
+      const parsedSeats = Math.floor(Number(body.seats));
+      if (!Number.isFinite(parsedSeats) || parsedSeats < 1 || parsedSeats > 100) {
+        return NextResponse.json({ error: "Seats must be a whole number between 1 and 100." }, { status: 400 });
+      }
+      const activeSeats = await LicenseSeat.countDocuments({ license_id: id });
+      if (parsedSeats < activeSeats) {
+        return NextResponse.json(
+          { error: `Cannot reduce seats to ${parsedSeats} while ${activeSeats} terminal(s) are registered.` },
+          { status: 400 }
+        );
+      }
+      body.seats = parsedSeats;
+    }
+
+    // When a license's expiry, status, grace_until, seats, or features change via generic PATCH,
     // automatically bump `license_version` so POS accepts the new signed server state immediately.
     let updateDoc: any = body;
     if (
       model === "licenses" &&
       body.license_version === undefined &&
-      ("expires_at" in body || "status" in body || "grace_until" in body || "features" in body)
+      ("expires_at" in body || "status" in body || "grace_until" in body || "features" in body || "seats" in body)
     ) {
       updateDoc = { $set: body, $inc: { license_version: 1 } };
     }

@@ -321,6 +321,7 @@ export async function POST(req: NextRequest) {
       issued_at: license.issued_at ? license.issued_at.toISOString() : null,
       license_id: license.id,
       license_version: license.license_version || 1,
+      seats: Number(license.seats || 1),
       machine_id: seat.machine_id,
       seat_id: seat.id,
       billing_model: license.billing?.model || "fixed",

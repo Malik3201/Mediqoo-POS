@@ -20,6 +20,7 @@ import {
   Award,
   Ban,
   MessageSquare,
+  Monitor,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,6 +28,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface CreatedTrialResult {
   license_id: string;
@@ -99,6 +108,9 @@ export default function QuickTrialPage() {
   const [trials, setTrials] = useState<TrialRow[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [convertTarget, setConvertTarget] = useState<TrialRow | null>(null);
+  const [convertSeats, setConvertSeats] = useState<string>("1");
+  const [convertDays, setConvertDays] = useState<string>("365");
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const loadTrials = useCallback(async () => {
@@ -177,10 +189,58 @@ export default function QuickTrialPage() {
     }
   };
 
+  const openConvertModal = (row: TrialRow) => {
+    const initialSeats = Math.max(1, row.seats || 1, row.seats_used || 0);
+    setConvertSeats(String(initialSeats));
+    setConvertDays("365");
+    setConvertTarget(row);
+  };
+
+  const handleConfirmConvertFull = async () => {
+    if (!convertTarget) return;
+    const minSeats = Math.max(1, convertTarget.seats_used || 0);
+    const parsedSeats = Math.floor(Number(convertSeats));
+    const parsedDays = Math.floor(Number(convertDays));
+
+    if (!Number.isFinite(parsedSeats) || parsedSeats < minSeats || parsedSeats > 100) {
+      toast.error(`Please enter seats between ${minSeats} and 100.`);
+      return;
+    }
+    if (!Number.isFinite(parsedDays) || parsedDays < 30 || parsedDays > 3650) {
+      toast.error("Please enter license duration between 30 and 3650 days.");
+      return;
+    }
+
+    setBusyId(convertTarget.id);
+    try {
+      const res = await fetch("/api/admin/quick-trial", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          license_id: convertTarget.id,
+          action: "convert_full",
+          full_days: parsedDays,
+          seats: parsedSeats,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Conversion failed");
+      toast.success(
+        `Converted "${convertTarget.pharmacy_name}" to Full License (${parsedSeats} ${parsedSeats === 1 ? "Seat" : "Seats"} · ${parsedDays} days)!`
+      );
+      setConvertTarget(null);
+      await loadTrials();
+    } catch (err: any) {
+      toast.error(err?.message || "Conversion failed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleTrialAction = async (
     row: TrialRow,
     action: "extend" | "convert_full" | "suspend",
-    extra?: { extend_days?: number; full_days?: number }
+    extra?: { extend_days?: number; full_days?: number; seats?: number }
   ) => {
     const label =
       action === "extend"
@@ -654,8 +714,8 @@ export default function QuickTrialPage() {
                               variant="default"
                               className="bg-emerald-600 hover:bg-emerald-700 text-white"
                               disabled={busyId === row.id}
-                              onClick={() => void handleTrialAction(row, "convert_full", { full_days: 365 })}
-                              title="Convert Trial Mode to Full Active License"
+                              onClick={() => openConvertModal(row)}
+                              title="Convert Trial Mode to Full Active License and allot seats"
                             >
                               <Award className="h-3.5 w-3.5 mr-1" /> Make Full
                             </Button>
@@ -691,6 +751,158 @@ export default function QuickTrialPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Convert Trial to Full License Modal (with Seats Allocation & Duration) */}
+      <Dialog open={Boolean(convertTarget)} onOpenChange={(open) => { if (!open && !busyId) setConvertTarget(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Award className="h-5 w-5 text-emerald-600" />
+              Convert Trial to Full License
+            </DialogTitle>
+            <DialogDescription>
+              Choose how many seats (terminals / PCs / Mobile devices) and validity duration to allot for this license.
+            </DialogDescription>
+          </DialogHeader>
+
+          {convertTarget && (() => {
+            const minSeats = Math.max(1, convertTarget.seats_used || 0);
+            const parsedSeats = Math.floor(Number(convertSeats)) || 0;
+            const parsedDays = Math.floor(Number(convertDays)) || 0;
+            const isValid =
+              parsedSeats >= minSeats &&
+              parsedSeats <= 100 &&
+              parsedDays >= 30 &&
+              parsedDays <= 3650;
+
+            return (
+              <div className="space-y-4 py-1">
+                <div className="rounded-xl border bg-muted/30 p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm truncate">{convertTarget.pharmacy_name}</span>
+                    <Badge variant="outline" className="text-[11px] shrink-0">
+                      Used: {convertTarget.seats_used}/{convertTarget.seats}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-muted-foreground">{convertTarget.client_name}</div>
+                  <code className="block font-mono text-xs font-bold text-foreground pt-0.5">
+                    {convertTarget.license_key}
+                  </code>
+                </div>
+
+                {/* Seats Allocation */}
+                <div className="space-y-2">
+                  <Label htmlFor="convert-seats" className="flex items-center gap-1.5 text-sm font-semibold">
+                    <Monitor className="h-3.5 w-3.5 text-orange-600" />
+                    Seats to Allot (Terminals / Devices) *
+                  </Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[1, 2, 3, 5, 10].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={n < minSeats}
+                        onClick={() => setConvertSeats(String(n))}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                          parsedSeats === n
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-input bg-background hover:bg-muted disabled:opacity-40"
+                        }`}
+                      >
+                        {n} {n === 1 ? "Seat" : "Seats"}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="convert-seats"
+                      type="number"
+                      min={minSeats}
+                      max={100}
+                      value={convertSeats}
+                      onChange={(e) => setConvertSeats(e.target.value)}
+                      className="w-28 font-mono font-bold"
+                    />
+                    <span className="text-xs text-muted-foreground">
+                      Min {minSeats} · Max 100 seats (1 = Main PC only, 2+ = Main + Client PCs / Mobile)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Validity Duration */}
+                <div className="space-y-2">
+                  <Label htmlFor="convert-days" className="flex items-center gap-1.5 text-sm font-semibold">
+                    <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                    Full License Validity (Days)
+                  </Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { days: 30, label: "30 Days" },
+                      { days: 90, label: "90 Days" },
+                      { days: 180, label: "6 Months" },
+                      { days: 365, label: "1 Year (365d)" },
+                    ].map((opt) => (
+                      <button
+                        key={opt.days}
+                        type="button"
+                        onClick={() => setConvertDays(String(opt.days))}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
+                          parsedDays === opt.days
+                            ? "border-orange-600 bg-orange-600 text-white"
+                            : "border-input bg-background hover:bg-muted"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="convert-days"
+                      type="number"
+                      min={30}
+                      max={3650}
+                      value={convertDays}
+                      onChange={(e) => setConvertDays(e.target.value)}
+                      className="w-28 font-mono"
+                    />
+                    <span className="text-xs text-muted-foreground">days from today</span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-muted-foreground rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 px-3 py-2">
+                  This keeps the exact same license key &amp; existing pharmacy data, moves the license to{" "}
+                  <strong>Licenses</strong>, and immediately allows up to{" "}
+                  <strong>{parsedSeats > 0 ? parsedSeats : minSeats}</strong>{" "}
+                  {parsedSeats === 1 ? "device" : "devices"} to activate without recreating the license.
+                </p>
+
+                <DialogFooter className="gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busyId === convertTarget.id}
+                    onClick={() => setConvertTarget(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    disabled={!isValid || busyId === convertTarget.id}
+                    onClick={() => void handleConfirmConvertFull()}
+                  >
+                    <Award className="h-4 w-4 mr-1.5" />
+                    {busyId === convertTarget.id
+                      ? "Converting…"
+                      : `Convert (${parsedSeats > 0 ? parsedSeats : minSeats} ${parsedSeats === 1 ? "Seat" : "Seats"})`}
+                  </Button>
+                </DialogFooter>
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
