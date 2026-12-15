@@ -27,6 +27,7 @@ import {
   Images,
   Zap,
   Briefcase,
+  Stethoscope,
 } from "lucide-react";
 
 import {
@@ -61,6 +62,7 @@ const primary = [
 ];
 
 const infrastructure = [
+  { title: "Fleet Diagnostics & Logs", url: "/infrastructure/fleet-diagnostics", icon: Stethoscope },
   { title: "Cloud Resource Monitor", url: "/infrastructure/cloud-monitor", icon: Cloud },
   { title: "Vercel Usage", url: "/infrastructure/vercel-usage", icon: Activity },
   { title: "Storage Management", url: "/storage", icon: HardDrive },

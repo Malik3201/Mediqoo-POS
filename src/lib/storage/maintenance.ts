@@ -2,6 +2,7 @@ import { runMigrationCleanupSweep, ensureMigrationSourceLifecycleRule } from "@/
 import { runStorageCleanup } from "@/lib/storage/cleanup-engine";
 import { scanStorageInventory } from "@/lib/storage/inventory";
 import { cleanupAllLicensesBackups } from "@/lib/cloud-backup-retention";
+import { cleanupExpiredDiagnosticBundles } from "@/lib/diagnostics/intelligence";
 import StorageSnapshot from "@/models/StorageSnapshot";
 import connectToDatabase from "@/lib/db";
 
@@ -20,6 +21,9 @@ export async function runScheduledStorageMaintenance(modeOverride?: "daily" | "w
   await connectToDatabase();
 
   const migrationSweep = await runMigrationCleanupSweep("system:cron-daily");
+  const diagnosticsCleanup = await cleanupExpiredDiagnosticBundles().catch((e) => ({
+    error: String(e?.message || e),
+  }));
 
   // Determine whether weekly tasks should also run
   let runWeekly = modeOverride === "weekly" || new Date().getUTCDay() === 0;
@@ -63,6 +67,7 @@ export async function runScheduledStorageMaintenance(modeOverride?: "daily" | "w
   return {
     mode: runWeekly ? "weekly" : "daily",
     migrationSweep,
+    diagnosticsCleanup,
     backupRetention,
     cleanup: {
       id: cleanupResult.id,

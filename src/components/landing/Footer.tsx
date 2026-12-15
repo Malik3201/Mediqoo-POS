@@ -84,14 +84,6 @@ export function Footer() {
                   Owner Portal Login
                 </Link>
               </li>
-              <li>
-                <Link
-                  href="/auth"
-                  className="text-stone-400 transition-colors hover:text-white"
-                >
-                  Administrator Console
-                </Link>
-              </li>
             </ul>
           </div>
 

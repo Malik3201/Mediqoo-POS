@@ -1038,6 +1038,32 @@ export function classifyStorageInventory(input: {
       continue;
     }
 
+    // CATEGORY 7b (Temporary / Diagnostic Bundles): Auto-expiring 14-day POS log bundles
+    if (key.startsWith("diagnostics/")) {
+      const ageDays = obj.lastModified
+        ? (Date.now() - obj.lastModified.getTime()) / 86400_000
+        : 0;
+      const isExpired = ageDays > 14;
+      objects.push({
+        key,
+        bucket,
+        size_bytes: obj.size,
+        last_modified: lastModIso,
+        etag: obj.etag,
+        category: "temporary_files",
+        db_reference: { collection: "diagnostic_log_requests", id: null, status: isExpired ? "expired" : "uploaded", exists: true },
+        retention_class: "diagnostic_log_bundle_14d",
+        protected: !isExpired,
+        cleanup_eligible: isExpired,
+        cleanup_policy: isExpired ? "expired_temporary_exports" : null,
+        cleanup_reason: isExpired
+          ? "Expired (>14 days) POS diagnostic log bundle eligible for automatic cleanup"
+          : "Active POS diagnostic log bundle (auto-expires after 14 days)",
+        requires_admin_approval: false,
+      });
+      continue;
+    }
+
     // CATEGORY 7 (Other Application Files): Feedback screenshots
     if (key.startsWith("feedbacks/")) {
       const fb = feedbackByKey.get(key);

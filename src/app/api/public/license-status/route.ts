@@ -6,6 +6,7 @@ import LicenseSeat from "@/models/LicenseSeat";
 import Client from "@/models/Client";
 import { isCloudDashboardEnabled } from "@/lib/status";
 import { extractRequestGeo } from "@/lib/geo-location";
+import { findPendingDiagnosticRequest } from "@/lib/diagnostics/pos-auth";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -368,7 +369,19 @@ export async function POST(req: NextRequest) {
 
     const signedResponse = await signPayload(payload);
 
-    return NextResponse.json(signedResponse, { headers: CORS });
+    // Piggyback any pending Admin-requested remote diagnostic log pull as an unsigned top-level
+    // directive so older POS builds verify `metadata` identically with zero extra Vercel traffic.
+    const diagnostic_request = await findPendingDiagnosticRequest(
+      license.id,
+      seat.machine_id
+    ).catch(() => null);
+
+    return NextResponse.json(
+      diagnostic_request
+        ? { ...signedResponse, diagnostic_request }
+        : signedResponse,
+      { headers: CORS }
+    );
   } catch (e: any) {
     console.error("License status API Error:", e);
     return NextResponse.json(

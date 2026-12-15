@@ -1,0 +1,390 @@
+import type { FleetRiskLevel, HealthFinding } from "@/models/TerminalHealth";
+import DiagnosticLogRequest from "@/models/DiagnosticLogRequest";
+import { deleteR2Object } from "@/lib/r2";
+
+export interface RawHeartbeatEvaluationInput {
+  app_version: string;
+  role: "main" | "client";
+  server_clock_skew_sec: number;
+  free_disk_mb: number | null;
+  sibling_versions?: string[];
+  open_crash_count_24h?: number;
+  sync: {
+    mode: string;
+    connected: boolean;
+    peers: number;
+    health_state: string;
+    pending_count: number;
+    review_count: number;
+    quarantined_count: number;
+    main_app_version: string | null;
+    last_error: string | null;
+  };
+  backup: {
+    local_status: string | null;
+    last_local_backup_at: string | null;
+    cloud_status: string | null;
+    last_cloud_backup_at: string | null;
+    last_error: string | null;
+    low_disk: boolean;
+  };
+  storage: {
+    healthy: boolean;
+    safe_mode: boolean;
+    locked_collections: string[];
+    critical_warnings_count: number;
+    pending_journal_count: number;
+  };
+  performance: {
+    avg_checkout_ms: number | null;
+    max_checkout_ms: number | null;
+    slow_checkout_count: number;
+    print_count: number;
+    slow_print_count: number;
+    failed_print_count: number;
+    crash_count_24h: number;
+  };
+  integrity: {
+    products_count: number;
+    negative_stock_count: number;
+    invoices_24h: number;
+    unresolved_cash_overrides: number;
+    cash_override_shortfall_total: number;
+    stock_losses_24h: number;
+    manual_adjustments_24h: number;
+    fbr_pending: number;
+    fbr_rejected: number;
+  };
+}
+
+function hoursSince(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return (Date.now() - ms) / 3600_000;
+}
+
+/**
+ * Deterministic Fleet Health & Suspicious Activity Rules Engine.
+ * Zero AI token cost, zero side effects, sub-millisecond execution.
+ */
+export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
+  health_score: number;
+  risk_level: FleetRiskLevel;
+  active_findings: HealthFinding[];
+} {
+  const findings: HealthFinding[] = [];
+  let score = 100;
+
+  // ── 1. Crashes (Critical) ────────────────────────────────────────────────
+  const crashes = Math.max(
+    Number(input.performance.crash_count_24h || 0),
+    Number(input.open_crash_count_24h || 0)
+  );
+  if (crashes > 0) {
+    score -= Math.min(40, 20 + crashes * 5);
+    findings.push({
+      code: "RECENT_CRASHES",
+      severity: "critical",
+      category: "crash",
+      title: `${crashes} Crash${crashes > 1 ? "es" : ""} in Last 24h`,
+      detail: `Terminal reported ${crashes} unhandled crash/ErrorBoundary event(s) within 24 hours on v${input.app_version}.`,
+      recommended_action: "Open Crash Radar to inspect exact stack trace & log lines, or pull full logs.",
+    });
+  }
+
+  // ── 2. Storage Locks / Data Protection Safe Mode (Critical) ──────────────
+  if (input.storage.safe_mode || !input.storage.healthy || input.storage.locked_collections.length > 0) {
+    score -= 40;
+    const lockedStr = input.storage.locked_collections.length
+      ? input.storage.locked_collections.join(", ")
+      : "storage health degraded";
+    findings.push({
+      code: "STORAGE_LOCKED",
+      severity: "critical",
+      category: "storage",
+      title: "Data Protection Lock / Safe Mode Active",
+      detail: `Affected: ${lockedStr}. Critical warnings: ${input.storage.critical_warnings_count}.`,
+      recommended_action: "Pull full logs immediately and verify local backup recovery points before restarting.",
+    });
+  }
+
+  // ── 3. Main ↔ Client Version Mismatch (Critical) ─────────────────────────
+  const cleanSelfVer = String(input.app_version || "").trim();
+  const cleanMainVer = String(input.sync.main_app_version || "").trim();
+  const mismatchPeers = (input.sibling_versions || []).filter(
+    (v) => v && cleanSelfVer && v !== cleanSelfVer
+  );
+  if (
+    (input.role === "client" && cleanMainVer && cleanSelfVer && cleanMainVer !== cleanSelfVer) ||
+    mismatchPeers.length > 0
+  ) {
+    score -= 20;
+    findings.push({
+      code: "VERSION_MISMATCH",
+      severity: "critical",
+      category: "version",
+      title: "Multi-Seat Version Mismatch",
+      detail:
+        input.role === "client" && cleanMainVer
+          ? `Client PC is running v${cleanSelfVer} while Main PC is on v${cleanMainVer}.`
+          : `Seats under this license are running mixed versions (this seat: v${cleanSelfVer}, peer: v${mismatchPeers.join(", v")}).`,
+      recommended_action: "Update both Main and Client PCs to the exact same POS version to avoid sync drift.",
+    });
+  }
+
+  // ── 4. Sync Conflicts / Stuck Outbox (Critical / Warning) ────────────────
+  const conflicts =
+    Number(input.sync.review_count || 0) + Number(input.sync.quarantined_count || 0);
+  if (input.sync.health_state === "action_required" || conflicts > 0) {
+    score -= 25;
+    findings.push({
+      code: "SYNC_CONFLICT",
+      severity: "critical",
+      category: "sync",
+      title: `Sync Action Required (${conflicts} conflict item${conflicts === 1 ? "" : "s"})`,
+      detail: `Sync state: ${input.sync.health_state}. Pending: ${input.sync.pending_count}, Review: ${input.sync.review_count}, Quarantined: ${input.sync.quarantined_count}.`,
+      recommended_action: "Pull logs from both Main and Client seats and resolve pending sync review items.",
+    });
+  } else if (Number(input.sync.pending_count || 0) >= 5) {
+    score -= 12;
+    findings.push({
+      code: "SYNC_OUTBOX_BACKLOG",
+      severity: "warning",
+      category: "sync",
+      title: `Sync Outbox Backlog (${input.sync.pending_count} waiting)`,
+      detail: `${input.sync.pending_count} offline operations are still waiting to sync with Main PC.`,
+      recommended_action: "Verify LAN connectivity between Client PC and Main PC.",
+    });
+  }
+
+  // ── 5. Backup Health (Main Seat Only — Critical / Warning) ───────────────
+  if (input.role === "main") {
+    const localAgeH = hoursSince(input.backup.last_local_backup_at);
+    const cloudAgeH = hoursSince(input.backup.last_cloud_backup_at);
+    if (
+      input.backup.local_status === "error" ||
+      input.backup.local_status === "quarantined" ||
+      input.backup.cloud_status === "error" ||
+      input.backup.cloud_status === "quarantined"
+    ) {
+      score -= 25;
+      findings.push({
+        code: "BACKUP_ERROR",
+        severity: "critical",
+        category: "backup",
+        title: "Backup Failed or Quarantined",
+        detail: `Local: ${input.backup.local_status || "unknown"}, Cloud: ${input.backup.cloud_status || "unknown"}${input.backup.last_error ? ` — ${input.backup.last_error}` : ""}.`,
+        recommended_action: "Pull logs to inspect backup error and verify disk space / internet access.",
+      });
+    } else if (
+      (localAgeH !== null && localAgeH > 48) ||
+      (cloudAgeH !== null && cloudAgeH > 72)
+    ) {
+      score -= 12;
+      findings.push({
+        code: "BACKUP_STALE",
+        severity: "warning",
+        category: "backup",
+        title: "Stale Backup (>48h Old)",
+        detail: `Last local backup: ${localAgeH !== null ? `${Math.round(localAgeH)}h ago` : "never"}, Last cloud backup: ${cloudAgeH !== null ? `${Math.round(cloudAgeH)}h ago` : "never"}.`,
+        recommended_action: "Check backup schedule and internet availability on Main PC.",
+      });
+    }
+  }
+
+  // ── 6. Low Disk & System Clock Skew (Warning) ────────────────────────────
+  if (input.backup.low_disk || (input.free_disk_mb !== null && input.free_disk_mb < 500)) {
+    score -= 15;
+    findings.push({
+      code: "LOW_DISK_SPACE",
+      severity: "warning",
+      category: "storage",
+      title: "Low Disk Space on Terminal",
+      detail: `Only ${input.free_disk_mb ?? "<500"} MB free disk space remaining. Backups and writes may fail.`,
+      recommended_action: "Ask pharmacy owner to free up disk space on the POS drive.",
+    });
+  }
+
+  if (Math.abs(Number(input.server_clock_skew_sec || 0)) > 600) {
+    const skewMin = Math.round(Math.abs(input.server_clock_skew_sec) / 60);
+    score -= 10;
+    findings.push({
+      code: "CLOCK_SKEW",
+      severity: "suspicious",
+      category: "security",
+      title: `System Clock Off by ~${skewMin} Minutes`,
+      detail: `PC clock differs from server time by ${input.server_clock_skew_sec > 0 ? "+" : "-"}${skewMin} min. Can distort invoice timestamps, daily closing, and sync ordering.`,
+      recommended_action: "Enable Windows Automatic Time Sync on this PC and confirm no deliberate backdating.",
+    });
+  }
+
+  // ── 7. Performance: Slow Checkout & Slow/Failed Printing (Warning) ───────
+  if (
+    (input.performance.avg_checkout_ms !== null && input.performance.avg_checkout_ms >= 3000) ||
+    input.performance.slow_checkout_count >= 2
+  ) {
+    score -= 15;
+    findings.push({
+      code: "SLOW_CHECKOUT",
+      severity: "warning",
+      category: "performance",
+      title: "Slow Billing / Checkout Freeze Detected",
+      detail: `Avg checkout: ${input.performance.avg_checkout_ms ?? "?"}ms, Max: ${input.performance.max_checkout_ms ?? "?"}ms, Slow checkouts (>4.5s): ${input.performance.slow_checkout_count}.`,
+      recommended_action: "Pull logs to inspect printer spooler, disk IO, or background task contention.",
+    });
+  }
+
+  if (input.performance.failed_print_count >= 2 || input.performance.slow_print_count >= 2) {
+    score -= 12;
+    findings.push({
+      code: "PRINT_DEGRADED",
+      severity: "warning",
+      category: "performance",
+      title: "Receipt Printing Failures / Slow Spooler",
+      detail: `Failed prints: ${input.performance.failed_print_count}, Slow prints (>6s): ${input.performance.slow_print_count} out of ${input.performance.print_count}.`,
+      recommended_action: "Inspect thermal printer driver/USB port and pull logs for exact print errors.",
+    });
+  }
+
+  // ── 8. FBR Compliance Queue (Critical / Warning) ─────────────────────────
+  if (input.integrity.fbr_rejected > 0) {
+    score -= 18;
+    findings.push({
+      code: "FBR_REJECTED",
+      severity: "critical",
+      category: "fbr",
+      title: `${input.integrity.fbr_rejected} FBR Invoice(s) Rejected`,
+      detail: `Pending FBR queue: ${input.integrity.fbr_pending}, Rejected: ${input.integrity.fbr_rejected}.`,
+      recommended_action: "Inspect FBR settings/HS codes and pull logs for exact FBR API rejection code.",
+    });
+  } else if (input.integrity.fbr_pending >= 10) {
+    score -= 8;
+    findings.push({
+      code: "FBR_QUEUE_BACKLOG",
+      severity: "warning",
+      category: "fbr",
+      title: `${input.integrity.fbr_pending} FBR Invoices Pending`,
+      detail: "Pending fiscal submissions are piling up in the FBR outbox.",
+      recommended_action: "Verify FBR token and connectivity on Main PC.",
+    });
+  }
+
+  // ── 9. Suspicious Activity & Financial Integrity Signals (Suspicious) ────
+  if (
+    input.integrity.unresolved_cash_overrides >= 3 ||
+    input.integrity.cash_override_shortfall_total >= 5000
+  ) {
+    score -= 18;
+    findings.push({
+      code: "CASH_OVERRIDE_SPIKE",
+      severity: "suspicious",
+      category: "security",
+      title: `Unresolved Cash Overrides (${input.integrity.unresolved_cash_overrides})`,
+      detail: `${input.integrity.unresolved_cash_overrides} unresolved cash shortfall override(s) totaling Rs ${Math.round(input.integrity.cash_override_shortfall_total).toLocaleString()}.`,
+      recommended_action: "Review Cash Override Audit panel with pharmacy owner to verify cash custody.",
+    });
+  }
+
+  if (input.integrity.negative_stock_count > 0) {
+    score -= 15;
+    findings.push({
+      code: "NEGATIVE_STOCK_DETECTED",
+      severity: "suspicious",
+      category: "security",
+      title: `${input.integrity.negative_stock_count} Item(s) with Negative Stock`,
+      detail: "One or more products have negative stock balance, indicating sync divergence or unrecorded purchase.",
+      recommended_action: "Pull logs and inspect item movement history on Main PC.",
+    });
+  }
+
+  if (input.integrity.stock_losses_24h >= 5) {
+    score -= 10;
+    findings.push({
+      code: "HIGH_STOCK_LOSS_ACTIVITY",
+      severity: "suspicious",
+      category: "security",
+      title: `Unusual Damage/Loss Entries (${input.integrity.stock_losses_24h} in 24h)`,
+      detail: `${input.integrity.stock_losses_24h} stock write-off/damage records created in the last 24 hours.`,
+      recommended_action: "Review Damage & Expiry register with pharmacy owner.",
+    });
+  }
+
+  if (input.integrity.manual_adjustments_24h >= 10) {
+    score -= 10;
+    findings.push({
+      code: "EXCESSIVE_MANUAL_ADJUSTMENTS",
+      severity: "suspicious",
+      category: "security",
+      title: `Excessive Manual Stock Adjustments (${input.integrity.manual_adjustments_24h} in 24h)`,
+      detail: `${input.integrity.manual_adjustments_24h} manual stock adjustments performed within 24 hours.`,
+      recommended_action: "Audit stock adjustment history for potential unbilled stock removal.",
+    });
+  }
+
+  const finalScore = Math.max(0, Math.min(100, Math.round(score)));
+  let riskLevel: FleetRiskLevel = "healthy";
+  if (findings.some((f) => f.severity === "critical")) {
+    riskLevel = "critical";
+  } else if (findings.some((f) => f.severity === "suspicious")) {
+    riskLevel = "suspicious";
+  } else if (findings.some((f) => f.severity === "warning")) {
+    riskLevel = "warning";
+  }
+
+  return {
+    health_score: finalScore,
+    risk_level: riskLevel,
+    active_findings: findings,
+  };
+}
+
+/**
+ * Deletes expired diagnostic log bundles (>14 days) from Cloudflare R2
+ * and marks stale >48h pending requests as expired.
+ * Hooked into existing daily `runScheduledStorageMaintenance()` — 0 new Vercel crons!
+ */
+export async function cleanupExpiredDiagnosticBundles(): Promise<{
+  expiredPending: number;
+  deletedR2Objects: number;
+  failedDeletes: number;
+}> {
+  const now = new Date();
+  const stalePendingCutoff = new Date(now.getTime() - 48 * 3600 * 1000);
+
+  const expireRes = await DiagnosticLogRequest.updateMany(
+    { status: "pending", requested_at: { $lt: stalePendingCutoff } },
+    { $set: { status: "expired" } }
+  );
+
+  const expiredUploads: any[] = await DiagnosticLogRequest.find({
+    status: "uploaded",
+    r2_key: { $ne: null },
+    r2_deleted_at: null,
+    expires_at: { $lt: now },
+  })
+    .limit(200)
+    .lean();
+
+  let deletedR2Objects = 0;
+  let failedDeletes = 0;
+
+  for (const doc of expiredUploads) {
+    try {
+      await deleteR2Object(doc.r2_key);
+      await DiagnosticLogRequest.updateOne(
+        { id: doc.id },
+        { $set: { status: "expired", r2_deleted_at: new Date() } }
+      );
+      deletedR2Objects++;
+    } catch {
+      failedDeletes++;
+    }
+  }
+
+  return {
+    expiredPending: expireRes.modifiedCount || 0,
+    deletedR2Objects,
+    failedDeletes,
+  };
+}

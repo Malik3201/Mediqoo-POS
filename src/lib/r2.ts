@@ -344,7 +344,8 @@ export function extractR2KeyFromUrl(urlOrPath?: string | null): string | null {
     normalized.startsWith("backups/") ||
     normalized.startsWith("migrations/") ||
     normalized.startsWith("uploads/") ||
-    normalized.startsWith("feedbacks/")
+    normalized.startsWith("feedbacks/") ||
+    normalized.startsWith("diagnostics/")
   ) {
     return normalized;
   }
