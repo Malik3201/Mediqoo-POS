@@ -8,8 +8,13 @@ import LicenseSeat from "@/models/LicenseSeat";
 import TerminalHealth, { type HealthFinding, type FleetRiskLevel } from "@/models/TerminalHealth";
 import TelemetryIncident from "@/models/TelemetryIncident";
 import DiagnosticLogRequest from "@/models/DiagnosticLogRequest";
+import {
+  classifyVersionMismatchSeverity,
+  isAndroidAppVersion,
+} from "@/lib/diagnostics/intelligence";
 
 const ONLINE_THRESHOLD_MS = 2 * 3600 * 1000; // heartbeat runs every ~90m
+const ACTIVE_SEAT_VERSION_WINDOW_MS = 72 * 3600 * 1000; // ignore retired/offline seats >72h old
 
 export async function GET(req: NextRequest) {
   try {
@@ -52,14 +57,20 @@ export async function GET(req: NextRequest) {
       healthDocs.map((h) => [`${h.license_id}::${h.machine_id}`, h])
     );
 
-    // Group seat versions per license to detect Main <-> Client version mismatches across ALL seats
-    const versionsByLicense = new Map<string, Set<string>>();
+    // Group ACTIVE (<=72h) seat versions per license + platform track (desktop vs android)
+    // so Desktop v1.8.9 is NEVER flagged against Android v1.3.7-android or retired seats!
+    const versionsByLicenseTrack = new Map<string, Set<string>>();
     for (const s of seats) {
       const h = healthByKey.get(`${s.license_id}::${s.machine_id}`);
+      const lastSeenDate = h?.last_heartbeat_at || s.last_seen_at || null;
+      const lastSeenMs = lastSeenDate ? new Date(lastSeenDate).getTime() : 0;
+      if (!lastSeenMs || now - lastSeenMs > ACTIVE_SEAT_VERSION_WINDOW_MS) continue;
       const ver = String(h?.app_version || s.last_seen_version || "").trim();
       if (ver && ver !== "unknown") {
-        if (!versionsByLicense.has(s.license_id)) versionsByLicense.set(s.license_id, new Set());
-        versionsByLicense.get(s.license_id)!.add(ver);
+        const track = isAndroidAppVersion(ver, h?.platform) ? "android" : "desktop";
+        const trackKey = `${s.license_id}::${track}`;
+        if (!versionsByLicenseTrack.has(trackKey)) versionsByLicenseTrack.set(trackKey, new Set());
+        versionsByLicenseTrack.get(trackKey)!.add(ver);
       }
     }
 
@@ -91,30 +102,38 @@ export async function GET(req: NextRequest) {
       const latestLogReq = latestReqBySeat.get(key) || null;
 
       const appVersion = String(h?.app_version || s.last_seen_version || "unknown");
+      const seatIsAndroid = isAndroidAppVersion(appVersion, h?.platform);
+      const seatTrack = seatIsAndroid ? "android" : "desktop";
       const lastSeenDate = h?.last_heartbeat_at || s.last_seen_at || null;
       const lastSeenMs = lastSeenDate ? new Date(lastSeenDate).getTime() : 0;
       const online = lastSeenMs > 0 && now - lastSeenMs <= ONLINE_THRESHOLD_MS;
+      const isActiveRecently = lastSeenMs > 0 && now - lastSeenMs <= ACTIVE_SEAT_VERSION_WINDOW_MS;
 
+      // Strip any stale cross-platform VERSION_MISMATCH persisted before the platform-track fix
       const findings: HealthFinding[] = Array.isArray(h?.active_findings)
-        ? [...h.active_findings]
+        ? h.active_findings.filter((f: HealthFinding) => f.code !== "VERSION_MISMATCH")
         : [];
 
-      const licVersions = versionsByLicense.get(s.license_id);
-      if (
-        licVersions &&
-        licVersions.size > 1 &&
-        !findings.some((f) => f.code === "VERSION_MISMATCH")
-      ) {
-        findings.push({
-          code: "VERSION_MISMATCH",
-          severity: "critical",
-          category: "version",
-          title: "Multi-Seat Version Mismatch",
-          detail: `Seats on this license are running mixed versions: ${Array.from(licVersions)
-            .map((v) => `v${v}`)
-            .join(" vs ")}.`,
-          recommended_action: "Update all seats of this pharmacy to the exact same version.",
-        });
+      const trackVersions = versionsByLicenseTrack.get(`${s.license_id}::${seatTrack}`);
+      if (isActiveRecently && trackVersions && trackVersions.size > 1) {
+        const otherVersions = Array.from(trackVersions).filter((v) => v !== appVersion);
+        if (otherVersions.length > 0) {
+          const severity = otherVersions.some(
+            (ov) => classifyVersionMismatchSeverity(appVersion, ov) === "critical"
+          )
+            ? "critical"
+            : "warning";
+          findings.push({
+            code: "VERSION_MISMATCH",
+            severity,
+            category: "version",
+            title: `${seatIsAndroid ? "Android" : "Desktop"} Multi-Seat Version Mismatch`,
+            detail: `Active ${seatIsAndroid ? "Android" : "Desktop"} seats on this license are on mixed versions: ${Array.from(trackVersions)
+              .map((v) => `v${v}`)
+              .join(" vs ")}.`,
+            recommended_action: "Update active seats of the same platform to the latest hot update.",
+          });
+        }
       }
 
       if (openIncCount > 0 && !findings.some((f) => f.code === "RECENT_CRASHES")) {
@@ -128,7 +147,7 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      let riskLevel: FleetRiskLevel = h?.risk_level || "healthy";
+      let riskLevel: FleetRiskLevel = "healthy";
       if (findings.some((f) => f.severity === "critical")) riskLevel = "critical";
       else if (findings.some((f) => f.severity === "suspicious")) riskLevel = "suspicious";
       else if (findings.some((f) => f.severity === "warning")) riskLevel = "warning";
@@ -137,10 +156,14 @@ export async function GET(req: NextRequest) {
         typeof h?.health_score === "number"
           ? openIncCount > 0
             ? Math.min(h.health_score, 65)
-            : h.health_score
-          : findings.length > 0
+            : findings.length === 0
+              ? 100
+              : h.health_score
+          : findings.some((f) => f.severity === "critical")
             ? 75
-            : 100;
+            : findings.length > 0
+              ? 90
+              : 100;
 
       return {
         license_id: s.license_id,
@@ -157,7 +180,7 @@ export async function GET(req: NextRequest) {
         role: (s.role === "client" ? "client" : "main") as "main" | "client",
         hostname: h?.hostname || s.hostname || null,
         app_version: appVersion,
-        platform: h?.platform || "desktop",
+        platform: seatIsAndroid ? "android" : (h?.platform || "desktop"),
         os_release: h?.os_release || null,
         telemetry_connected: Boolean(h),
         online,

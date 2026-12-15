@@ -42,8 +42,8 @@ export async function POST(req: NextRequest) {
 
     const auth = await authenticateTelemetryDevice(req, body, {
       bucket: "incident",
-      limit: 25,
-      windowMs: 60 * 60 * 1000, // max 25 incident reports per device per hour
+      limit: 40,
+      windowMs: 60 * 60 * 1000, // max 40 incident reports per device per hour
     });
     if (!auth.ok) {
       return NextResponse.json(
@@ -97,8 +97,8 @@ export async function POST(req: NextRequest) {
 
     const exactLogTail = Array.isArray(body.exact_log_tail)
       ? body.exact_log_tail
-          .slice(-60)
-          .map((line: any) => String(line ?? "").slice(0, 800))
+          .slice(-80)
+          .map((line: any) => String(line ?? "").slice(0, 1000))
           .filter(Boolean)
       : [];
 

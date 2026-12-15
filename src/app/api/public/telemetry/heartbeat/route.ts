@@ -7,7 +7,10 @@ import {
   authenticateTelemetryDevice,
   findPendingDiagnosticRequest,
 } from "@/lib/diagnostics/pos-auth";
-import { evaluateTerminalHealth } from "@/lib/diagnostics/intelligence";
+import {
+  evaluateTerminalHealth,
+  isAndroidAppVersion,
+} from "@/lib/diagnostics/intelligence";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: TELEMETRY_CORS });
@@ -128,11 +131,14 @@ export async function POST(req: NextRequest) {
     const memoryMb = safeNullableNum(body.memory_mb);
     const uptimeSec = Math.max(0, Math.round(safeNum(body.uptime_sec, 0)));
 
-    // Fetch sibling seats under same license + recent 24h open crash count for cross-seat intelligence
+    // Fetch ONLY active (seen in last 72h) same-platform sibling seats under the same license
+    const activeSeatCutoff = new Date(Date.now() - 72 * 3600 * 1000);
+    const selfIsAndroid = isAndroidAppVersion(appVersion, platform);
     const [siblingSeats, openCrashCount24h, diagnosticRequest] = await Promise.all([
       LicenseSeat.find({
         license_id: identity.license.id,
         machine_id: { $ne: identity.seat.machine_id },
+        last_seen_at: { $gte: activeSeatCutoff },
       })
         .select("last_seen_version")
         .lean(),
@@ -150,7 +156,7 @@ export async function POST(req: NextRequest) {
 
     const siblingVersions = (siblingSeats as any[])
       .map((s) => String(s?.last_seen_version || "").trim())
-      .filter(Boolean);
+      .filter((v) => v && v !== "unknown" && isAndroidAppVersion(v) === selfIsAndroid);
 
     const evaluation = evaluateTerminalHealth({
       app_version: appVersion,

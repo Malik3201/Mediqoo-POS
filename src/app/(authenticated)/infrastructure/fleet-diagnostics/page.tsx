@@ -601,7 +601,7 @@ export default function FleetDiagnosticsPage() {
                             <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5 mt-0.5">
                               <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                                 <Monitor className="h-2.5 w-2.5 mr-1" />
-                                {seatLabel}
+                                {t.platform === "android" ? `Mobile · ${seatLabel}` : seatLabel}
                               </Badge>
                               {t.hostname && <span className="font-mono">{t.hostname}</span>}
                               <span className="font-mono opacity-75">· {t.license_key}</span>
@@ -1232,7 +1232,7 @@ export default function FleetDiagnosticsPage() {
               />
             </div>
             <div className="rounded-md bg-muted/60 p-2.5 text-xs text-muted-foreground">
-              The terminal will compress its exact secret-redacted logs and upload directly to R2 on its next check-in (or instantly if the pharmacy clicks <strong>Settings → Send Diagnostic Logs</strong>).
+              The terminal automatically checks for log pull commands every <strong>~60 seconds</strong> and uploads its full secret-redacted logs directly to R2 (or click <strong>Settings → Send Diagnostic Logs</strong> on the POS for instant 3-second upload).
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setPullModalTarget(null)}>

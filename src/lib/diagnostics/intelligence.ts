@@ -64,6 +64,32 @@ function hoursSince(iso: string | null | undefined): number | null {
   return (Date.now() - ms) / 3600_000;
 }
 
+export function isAndroidAppVersion(version: string | null | undefined, platform?: string | null): boolean {
+  const v = String(version || "").trim().toLowerCase();
+  const p = String(platform || "").trim().toLowerCase();
+  return v.includes("android") || p.includes("android");
+}
+
+function parseSemverTuple(version: string): [number, number, number] | null {
+  const m = String(version || "").trim().match(/^v?(\d+)\.(\d+)\.(\d+)/i);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+export function classifyVersionMismatchSeverity(
+  versionA: string,
+  versionB: string
+): "critical" | "warning" {
+  const a = parseSemverTuple(versionA);
+  const b = parseSemverTuple(versionB);
+  if (!a || !b) return "warning";
+  // Major or minor drift (or >= 3 patches apart) is critical; 1-2 patch rollout lag is warning
+  if (a[0] !== b[0] || a[1] !== b[1] || Math.abs(a[2] - b[2]) >= 3) {
+    return "critical";
+  }
+  return "warning";
+}
+
 /**
  * Deterministic Fleet Health & Suspicious Activity Rules Engine.
  * Zero AI token cost, zero side effects, sub-millisecond execution.
@@ -109,27 +135,40 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
     });
   }
 
-  // ── 3. Main ↔ Client Version Mismatch (Critical) ─────────────────────────
+  // ── 3. Main ↔ Client Version Mismatch (Same-Platform Active Seats Only) ──
+  // Never compare Desktop POS versions (e.g. v1.8.9) against Android Mobile POS (v1.3.7-android).
   const cleanSelfVer = String(input.app_version || "").trim();
+  const selfIsAndroid = isAndroidAppVersion(cleanSelfVer);
   const cleanMainVer = String(input.sync.main_app_version || "").trim();
+  const mainSamePlatform =
+    Boolean(cleanMainVer) && isAndroidAppVersion(cleanMainVer) === selfIsAndroid;
   const mismatchPeers = (input.sibling_versions || []).filter(
-    (v) => v && cleanSelfVer && v !== cleanSelfVer
+    (v) =>
+      v &&
+      cleanSelfVer &&
+      v !== cleanSelfVer &&
+      isAndroidAppVersion(v) === selfIsAndroid
   );
   if (
-    (input.role === "client" && cleanMainVer && cleanSelfVer && cleanMainVer !== cleanSelfVer) ||
+    (input.role === "client" && mainSamePlatform && cleanSelfVer && cleanMainVer !== cleanSelfVer) ||
     mismatchPeers.length > 0
   ) {
-    score -= 20;
+    const compareTarget =
+      input.role === "client" && mainSamePlatform && cleanMainVer !== cleanSelfVer
+        ? cleanMainVer
+        : mismatchPeers[0];
+    const mismatchSeverity = classifyVersionMismatchSeverity(cleanSelfVer, compareTarget);
+    score -= mismatchSeverity === "critical" ? 20 : 8;
     findings.push({
       code: "VERSION_MISMATCH",
-      severity: "critical",
+      severity: mismatchSeverity,
       category: "version",
-      title: "Multi-Seat Version Mismatch",
+      title: "Desktop Multi-Seat Version Mismatch",
       detail:
-        input.role === "client" && cleanMainVer
+        input.role === "client" && mainSamePlatform && cleanMainVer !== cleanSelfVer
           ? `Client PC is running v${cleanSelfVer} while Main PC is on v${cleanMainVer}.`
-          : `Seats under this license are running mixed versions (this seat: v${cleanSelfVer}, peer: v${mismatchPeers.join(", v")}).`,
-      recommended_action: "Update both Main and Client PCs to the exact same POS version to avoid sync drift.",
+          : `Active ${selfIsAndroid ? "Android" : "Desktop"} seats under this license are on different versions (this seat: v${cleanSelfVer}, peer: v${mismatchPeers.join(", v")}).`,
+      recommended_action: "Update all Desktop seats of this pharmacy to the same hot update version.",
     });
   }
 
