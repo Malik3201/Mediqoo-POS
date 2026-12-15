@@ -137,6 +137,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/portal") ||     // portal pages handled above
     pathname.startsWith("/download") ||
     pathname.startsWith("/android-app") ||
+    pathname.startsWith("/owner-app") ||
     pathname.startsWith("/demo") ||
     pathname === "/";
 

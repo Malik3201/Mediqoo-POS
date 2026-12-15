@@ -68,6 +68,15 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/owner-app"
+                  className="inline-flex items-center gap-2 text-stone-300 transition-colors hover:text-white"
+                >
+                  <Smartphone className="h-4 w-4 text-stone-400" />
+                  AivraSol Owner App (APK)
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/portal/login"
                   className="inline-flex items-center gap-2 text-stone-300 transition-colors hover:text-white"
                 >
@@ -99,7 +108,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/#features" className="transition-colors hover:text-white">
-                  12 Core Modules
+                  All POS &amp; Mobile Modules
                 </Link>
               </li>
               <li>

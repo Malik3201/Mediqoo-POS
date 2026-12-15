@@ -17,9 +17,9 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "AivraSolPOS — Pharmacy Management Software in Pakistan",
+  title: "AivraSolPOS — Pharmacy Management Software & Mobile POS in Pakistan",
   description:
-    "AivraSolPOS is an advanced pharmacy POS and medical store management software built for pharmacies in Pakistan. Billing, 42,000+ medicine catalog, smart purchasing, Khata, Owner App, Mobile App & AI Assistant.",
+    "AivraSolPOS is a complete Windows & Android pharmacy POS software built for Pakistan. Retail & wholesale billing, mixed-unit purchasing, 42,000+ medicine catalog, damage & expiry claims, Khata & supplier ledgers, FBR Digital Invoicing & POS integration, 50+ reports, LAN sync, Owner App, AI Assistant & pharmacy online store.",
   keywords: [
     "Pharmacy Management Software in Pakistan",
     "Pharmacy POS Software Pakistan",
@@ -27,6 +27,12 @@ export const metadata: Metadata = {
     "AivraSolPOS",
     "Pharmacy Billing Software",
     "Medicine Inventory Software",
+    "FBR Integrated Pharmacy POS Pakistan",
+    "Android Pharmacy POS App",
+    "Medical Store Khata Software",
+    "Wholesale Pharmacy Software Pakistan",
+    "Barcode Label Printing Pharmacy POS",
+    "Pharmacy Online Store Pakistan",
   ],
 };
 

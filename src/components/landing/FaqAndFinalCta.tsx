@@ -31,7 +31,19 @@ const FAQS = [
   },
   {
     q: "Does AivraSolPOS include an Owner App?",
-    a: "Yes. The AivraSol Owner App provides supported remote business monitoring features so pharmacy owners can stay informed about sales, stock insights, and financials.",
+    a: "Yes. The AivraSol Owner App (available on our dedicated Owner App page) and Web Owner Portal provide live remote monitoring of sales, profit, cash & bank balances, stock alerts, shifts, and cloud backups.",
+  },
+  {
+    q: "Does AivraSolPOS support FBR Digital Invoicing and Tier-1 POS Integration?",
+    a: "Yes. AivraSolPOS supports both official Pakistani FBR pathways — Digital Invoicing (DI v1.12 via PRAL / Licensed Integrator) and Tier-1 Retail POS IMS — with multi-schedule pharmacy tax profiles, dedicated invoice QR sections, offline fiscal queuing, Credit Notes, and a 1-click Demo Test mode.",
+  },
+  {
+    q: "Which thermal receipt and barcode label printers work with AivraSolPOS?",
+    a: "AivraSolPOS uses a universal 58mm/80mm HTML receipt engine so Speed-X, Black Copper, HP, Bixolon, Epson, Xprinter, and standard Windows thermal printers all print the same crisp layout with Urdu footer lines, pharmacy logo, Website QR, and FBR QR — plus Zebra and thermal barcode label printing.",
+  },
+  {
+    q: "Can multiple counters and Android phones sync with one Main PC?",
+    a: "Yes. Using Protocol v2 real-time LAN Sync over local Wi-Fi, multiple Windows Client PCs and Android Mobile POS devices stay synced with your Main PC — and any Android handset can also act as a wireless barcode scanner directly for Desktop Billing and Purchases.",
   },
   {
     q: "Can AivraSolPOS help manage customer credit and supplier payments?",
@@ -163,20 +175,27 @@ export function FaqAndFinalCta() {
                     Request Live Demo on WhatsApp
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                   </a>
-                  <div className="grid grid-cols-2 gap-3">
-                    <Link
-                      href="/android-app"
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-black/15 px-4 py-3 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-black/25 sm:text-sm"
-                    >
-                      <Smartphone className="h-4 w-4" />
-                      Android App
-                    </Link>
+                  <div className="grid grid-cols-3 gap-2.5">
                     <Link
                       href="/download"
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-black/15 px-4 py-3 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-black/25 sm:text-sm"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-black/15 px-3 py-3 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-black/25"
                     >
-                      <Monitor className="h-4 w-4" />
+                      <Monitor className="h-3.5 w-3.5 shrink-0" />
                       Windows POS
+                    </Link>
+                    <Link
+                      href="/android-app"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-black/15 px-3 py-3 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-black/25"
+                    >
+                      <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                      Android POS
+                    </Link>
+                    <Link
+                      href="/owner-app"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-black/15 px-3 py-3 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-black/25"
+                    >
+                      <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                      Owner App
                     </Link>
                   </div>
                 </div>

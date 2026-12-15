@@ -17,10 +17,19 @@ import {
   Users,
   Check,
   ArrowUpRight,
+  PackageX,
+  Undo2,
+  ShieldAlert,
+  Landmark,
+  Printer,
+  Wifi,
+  Wallet,
+  ScanLine,
+  BarChart3,
 } from "lucide-react";
 import { Reveal } from "./Reveal";
 
-type Category = "all" | "counter" | "purchasing" | "digital";
+type Category = "all" | "counter" | "finance" | "compliance" | "digital";
 
 interface FeatureItem {
   num: string;
@@ -28,7 +37,7 @@ interface FeatureItem {
   title: string;
   summary: string;
   icon: React.ComponentType<{ className?: string }>;
-  bullets?: string[];
+  bullets: string[];
   link?: { label: string; href: string };
 }
 
@@ -36,171 +45,361 @@ const FEATURES: FeatureItem[] = [
   {
     num: "01",
     category: "counter",
-    title: "Fast and Easy Pharmacy Billing",
+    title: "Fast Retail & Wholesale Pharmacy Billing",
     summary:
-      "Built for busy medical store counters — rapid medicine searches, barcode identification, retail & wholesale sales, discounts, and clean receipt printing.",
+      "Keyboard-first billing engineered for busy Pakistani pharmacy counters — instant search, barcode & GS1 scanning, blank-cash checkout, multi-unit sales, and split payments.",
     icon: Receipt,
     bullets: [
-      "Retail and wholesale medicine billing",
-      "Barcode-based product searching",
-      "Cash and credit sales + Customer Khata billing",
-      "Discounts, payment handling & sales returns",
-      "Previous invoice history & thermal receipt printing",
+      "Retail & wholesale billing with optional Wholesale Customer Sale Price",
+      "Sell full Boxes, Strips, or loose Tablets with automatic FEFO batch selection",
+      "Blank-cash instant checkout, Cash/Card/Wallet/Khata/COD & split payments",
+      "Sequential discounts, FOC / bonus goods, below-cost warnings & held bills",
+      "Quotations, repeat invoices, loose/unlisted sales & doctor service charges",
     ],
   },
   {
     num: "02",
     category: "counter",
-    title: "Advanced Medicine Inventory Management",
+    title: "Advanced Inventory & Lifetime Audit Ledger",
     summary:
-      "Maintain accurate product quantities, batch numbers, expiry dates, and stock movement trails so critical medicines never slip through the cracks.",
+      "Track every batch, expiry date, shelf location, and unit conversion with a complete Ctrl+S item movement ledger that reconciles stock with zero discrepancy.",
     icon: Boxes,
     bullets: [
-      "Medicine stock records & product search",
-      "Batch and expiry-date management",
-      "Low-stock monitoring & stock movement history",
-      "Purchase and selling units + inventory valuation",
-      "Controlled stock adjustments & replenishment visibility",
+      "Unlimited batches per medicine with individual expiry, cost & MRP",
+      "Unit-aware reorder levels (Box / Strip / Tablet) & low-stock alerts",
+      "GS1 DataMatrix 2D barcode auto-fill for GTIN, Batch # & Expiry Date",
+      "Ctrl+S lifetime movement history across GRNs, sales, returns & write-offs",
+      "Real-time WAC stock valuation & printable Selected Products PDF lists",
     ],
   },
   {
     num: "03",
     category: "counter",
-    title: "Extensive Catalog of 42,000+ Medicines",
+    title: "42,000+ Pakistan & Veterinary Medicine Catalog",
     summary:
-      "Skip tedious manual catalog entry. Search over 42,000 medicines to quickly create product records while keeping your pharmacy's stock, purchase TP, and selling prices completely your own.",
+      "Skip tedious manual typing. Search over 42,000 Pakistani human & veterinary medicines by brand, generic salt, strength, or manufacturer while keeping your own prices and stock.",
     icon: Database,
     bullets: [
-      "42,000+ ready medicine reference entries",
-      "Faster product onboarding & routine identification",
-      "Pharmacy-specific stock, purchase cost & retail MRP",
+      "42,000+ ready Pakistani medicine reference records + Vet catalog",
+      "Instant onboarding by brand name, generic salt, strength & pack size",
+      "Auto EAN-13 barcode generator for unlabelled or loose items",
+      "Pharmacy-specific stock, purchase TP, wholesale rate & retail MRP",
     ],
   },
   {
     num: "04",
-    category: "purchasing",
-    title: "Smart Purchase and Reorder Management",
+    category: "counter",
+    title: "Integrated Damage, Expiry & Supplier Claims",
     summary:
-      "Record supplier GRNs with trade prices, batches, expiry dates, discounts, bonus quantities, and smart reorder lists without repetitive manual math.",
-    icon: Truck,
+      "Record damaged, broken, or expired stock in 1 click directly from Sales Returns, Inventory, Purchase GRN Detail, or Expiry Rescue — without leaving your screen.",
+    icon: PackageX,
     bullets: [
-      "Supplier-wise purchases & full purchase history",
-      "Smart Purchase, Reorder Management & Purchase Orders",
-      "Reorder-level monitoring & bonus/free (FOC) handling",
-      "Purchase returns & direct supplier account integration",
+      "Immediate write-off OR Quarantine for Supplier Claim tracking",
+      "Full/partial Supplier Credit Note settlement, rejection, or batch release",
+      "Strict exact-batch deduction preserving WAC with zero COGS double-count",
+      "Automatic Narcotics entries & Daily Closing Section M loss reporting",
     ],
   },
   {
     num: "05",
-    category: "purchasing",
-    title: "Customer Khata and Supplier Ledger",
+    category: "counter",
+    title: "Sales Returns, FOC Netting & Smart Refunds",
     summary:
-      "Manage Pakistani pharmacy credit workflows cleanly — record customer credit sales, collections, supplier purchases, and payments with full transaction history.",
-    icon: BookOpenCheck,
+      "Process invoice-linked or loose returns in seconds with 1-click Good, Damaged, Expired, or Supplier Claim disposition routing right inside the return screen.",
+    icon: Undo2,
     bullets: [
-      "Complete Customer Khata & receivables tracking",
-      "Supplier payables, payments & balance history",
-      "Instant lookup of outstanding balances at the counter",
+      "Full, partial, loose-unit & FOC/bonus return support with Net FOC register",
+      "Inline Good (Restock) / Damaged / Expired / Supplier Claim routing",
+      "Smart Cash, Bank, Wallet & Khata offset refunds with zero double-deduction",
+      "Instant printable thermal or A4 customer return receipts",
     ],
   },
   {
     num: "06",
-    category: "digital",
-    title: "AivraSol Owner App",
+    category: "counter",
+    title: "Narcotics & Controlled Medicines Register",
     summary:
-      "Stay informed about pharmacy performance without always sitting at the counter. Review sales summaries, stock insights, and financial overviews remotely.",
-    icon: LineChart,
+      "Automatic regulatory tracking for controlled drugs — every purchase, sale, return, and write-off records patient, doctor, CNIC, and Rx details automatically.",
+    icon: ShieldAlert,
     bullets: [
-      "Live sales performance & daily summaries",
-      "Stock-related insights & low-stock visibility",
-      "Financial overviews through supported configurations",
+      "Auto-populated immutable ledger for every controlled medicine",
+      "Captures patient name, CNIC, doctor name, Rx # & running stock balance",
+      "Covers purchases, sales, customer returns & damage/expiry write-offs",
+      "Date-range filter & clean printable register for drug inspector audits",
     ],
-    link: { label: "Open Owner Portal", href: "/portal/login" },
   },
   {
     num: "07",
-    category: "digital",
-    title: "Mobile App for Pharmacy Management",
+    category: "finance",
+    title: "Smart Mixed-Unit Purchasing & Reorder POs",
     summary:
-      "Access pharmacy management directly on compatible Android devices. Ask our team about supported multi-device configurations and LAN synchronization.",
-    icon: Smartphone,
+      "Enter 1 Box + 2 Strips + 5 Tablets on a single line while keeping TP & MRP locked to commercial box pricing — plus bidirectional TP/MRP math and smart reorder lists.",
+    icon: Truck,
     bullets: [
-      "Native Android POS application",
-      "Billing, purchases, returns & stock lookup on mobile",
-      "Supported multi-device & synchronization options",
+      "Mixed-unit purchase lines & Opening Stock mode without supplier link",
+      "Decoupled commercial Box TP/MRP + automatic margin & retail discount math",
+      "Clean Supplier TP never contaminated by FOC bonus, tax, or old WAC",
+      "Line-by-line sequence vs Company grouping toggle + Supplier bill variance check",
+      "Purchase Orders, smart reorder builder, GRN reversals, returns & Excel import",
     ],
-    link: { label: "Download Android App", href: "/android-app" },
   },
   {
     num: "08",
-    category: "digital",
-    title: "AI Assistant",
+    category: "finance",
+    title: "Customer Khata, Supplier Ledger & Prescriptions",
     summary:
-      "Modern AI-assisted pharmacy management built right into AivraSolPOS — making intelligent software assistance practical and accessible for everyday store operations.",
-    icon: Sparkles,
+      "Purpose-built for Pakistani pharmacy credit operations — complete running ledgers for customer Khata receivables, supplier payables, advances, and prescriptions.",
+    icon: BookOpenCheck,
     bullets: [
-      "AI-assisted pharmacy insights & guidance",
-      "Accessible workflow help for daily store operations",
+      "Customer Khata ledger, partial collections, invoice allocation & small-balance rounding",
+      "Pay older Khata balances automatically from cash overpayment at checkout",
+      "Supplier payables, advance payments, credit notes, refunds & audited reversals",
+      "Patient prescription records linked cleanly to pharmacy billing",
     ],
   },
   {
     num: "09",
-    category: "digital",
-    title: "WhatsApp Alerts and Notifications",
+    category: "finance",
+    title: "Multi-Account Cashbook, Drawer & Net Worth",
     summary:
-      "Configurable WhatsApp alerts keep pharmacy owners updated on important business activities alongside the desktop POS and mobile environment.",
-    icon: BellRing,
+      "Track Physical Cash, named Bank accounts, and JazzCash/EasyPaisa Wallets separately — with Profit & Loss Waterfall, Collected Profit, and Business Position.",
+    icon: Wallet,
     bullets: [
-      "Configurable business activity notifications",
-      "Timely alerts directly on owner WhatsApp",
+      "Physical Cash, Bank/Card & Mobile Wallets + internal transfers with auto-netting",
+      "Strict Owner Capital vs Operating Profit separation + negative cash guard",
+      "Cash Drawer shift float, PKR denomination counter & Money Issues wizard",
+      "Live Business Position (Cash + Stock + Receivables − Payables = Net Worth)",
     ],
   },
   {
     num: "10",
-    category: "digital",
-    title: "Pharmacy Website and Online Store",
+    category: "finance",
+    title: "Daily Closing (Z-Report) & Multi-User Shifts",
     summary:
-      "Launch a branded online presence for your pharmacy — showcase medicines, share store information, and enable supported online ordering options.",
-    icon: Globe,
+      "Close every day with complete financial clarity across sales, returns, expenses, shifts, FOC profit bridge, and damage loss — with role-based staff accountability.",
+    icon: Users,
     bullets: [
-      "Custom pharmacy website branding & store info",
-      "Product catalog display & supported online ordering",
+      "Role-based permissions & PIN login for Owner, Manager, Pharmacist & Cashier",
+      "Operator shift start/end, safe handovers, float carry-forward & admin takeover",
+      "Comprehensive Z-Report (Sections A–M) including FOC & Damage summaries",
+      "Prints cleanly on 80mm/58mm thermal rolls and A4 sheets",
     ],
   },
   {
     num: "11",
-    category: "purchasing",
-    title: "Daily Closing, Cashbook & Financial Reports",
+    category: "compliance",
+    title: "FBR Fiscal Invoicing (DI v1.12 & POS IMS)",
     summary:
-      "Understand your real business performance beyond raw sales totals — complete cashbook, payables, receivables, profit reporting, and shift cash reconciliation.",
-    icon: FileSpreadsheet,
+      "Ready for Pakistani FBR compliance with both Digital Invoicing (PRAL / Licensed Integrator) and Tier-1 Retail POS IMS — featuring 1-click Demo Test & fast counter checkout.",
+    icon: Landmark,
     bullets: [
-      "Daily sales summaries, purchases, expenses & cashbook",
-      "Customer receivables, supplier payables & profit reports",
-      "Payment method breakdowns & business insights",
-      "Daily Closing, staff shifts & physical cash reconciliation",
+      "Multi-schedule pharmacy tax engine (8th Sch. 1%, 6th Sch. Exempt, 3rd Sch. MRP, 18%)",
+      "1-Click Demo Test & Live Billing Demo Mode with Demo QR (no token needed)",
+      "Guided 3-step real FBR connection with OS-encrypted vault & Tax Verifier",
+      "Dedicated FBR Invoice Section + Official QR, fast 2.2s live or 0ms instant print",
+      "Offline encrypted fiscal outbox, Credit Notes on returns & single-coordinator sync",
     ],
   },
   {
     num: "12",
-    category: "counter",
-    title: "Multi-User and Staff Management",
+    category: "compliance",
+    title: "Universal Thermal, Urdu, A4 & Label Printing",
     summary:
-      "Organize staff access with role-based permissions around counter responsibilities, with supported multi-device setups tailored during installation.",
-    icon: Users,
+      "Print identical, sharp receipts across Speed-X, Black Copper, HP, Bixolon, Epson & Xprinter — with Urdu RTL footer policies, Pharmacy Logo, Website QR & Barcode Labels.",
+    icon: Printer,
     bullets: [
-      "Role-based staff access & counter permissions",
-      "Operator shift accountability & audit trails",
-      "Multi-device terminal configurations available",
+      "Universal 58mm/80mm HTML receipt engine — same crisp design on every printer",
+      "Live Invoice Preview, block layout builder, Urdu RTL lines & custom ink weights",
+      "Automated 'Scan to Shop Online' Website QR + dedicated FBR verification block",
+      "Professional A4 wholesale invoices & customizable Zebra/thermal barcode labels",
+    ],
+  },
+  {
+    num: "13",
+    category: "compliance",
+    title: "Multi-Counter LAN Sync, WAL Speed & Backups",
+    summary:
+      "Built offline-first with an O(1) WAL encrypted storage engine for millisecond checkout even on huge data — syncing multiple Windows PCs and Android devices over Wi-Fi/LAN.",
+    icon: Wifi,
+    bullets: [
+      "Protocol v2 real-time LAN sync (Main PC ↔ Client PCs ↔ Android Mobile POS)",
+      "Offline queue with automatic reconciliation & per-terminal invoice numbering",
+      "Wireless Remote Mobile Scanner: scan barcodes on phone straight into Desktop PC",
+      "AES-256 encrypted storage, twin-mirror safety, local + secondary drive & Cloud Backups",
+      "SHA-256 verified hot updates with automatic boot-health rollback protection",
+    ],
+  },
+  {
+    num: "14",
+    category: "digital",
+    title: "AivraSol POS Android App (Full Mobile POS)",
+    summary:
+      "A complete Android Pharmacy POS sharing the exact same business engine as Desktop — run Standalone, as Main, or synced as a live Client counter with camera barcode scanning.",
+    icon: Smartphone,
+    bullets: [
+      "Direct license-key activation, offline SQLite & Protocol v2 LAN sync",
+      "Phone camera EAN-13 & GS1 DataMatrix scanner + Bluetooth/Wi-Fi receipt printing",
+      "Full Billing, Purchases, Reorder POs, Inventory, Returns (with Damage pills) & Khata",
+      "1:1 Low Stock & Valuation parity with Desktop + in-app OTA hot updates",
+    ],
+    link: { label: "Download Android POS App", href: "/android-app" },
+  },
+  {
+    num: "15",
+    category: "digital",
+    title: "AivraSol Owner App & Web Owner Portal",
+    summary:
+      "Monitor your pharmacy from anywhere in real time — check live daily sales, net profit, cash & bank balances, stock alerts, staff shifts, and cloud backups on your phone.",
+    icon: LineChart,
+    bullets: [
+      "Dedicated Android Owner App APK + secure browser-based Owner Portal",
+      "Live sales, profit, cashbook, Khata receivables & supplier payables overview",
+      "Low-stock & near-expiry alerts, shift summaries & verified cloud backup history",
+      "Remote pharmacy website & online order management controls",
+    ],
+    link: { label: "Download Owner App", href: "/owner-app" },
+  },
+  {
+    num: "16",
+    category: "digital",
+    title: "Aiva AI Assistant & Business Intelligence",
+    summary:
+      "Ask plain-language questions (text or voice) about live sales, profit, or expiring stock — backed by automated pharmacy intelligence tools that protect your margins.",
+    icon: Sparkles,
+    bullets: [
+      "Aiva AI Copilot with live pharmacy data Q&A & voice assistance",
+      "Pharmacy Health Score, Expiry Rescue & Dead Stock Doctor",
+      "Purchase Price Anomaly detector & Lost Sale Memory tracker",
+      "Medicine Substitute Finder (same-salt alternatives) & Smart Purchase Assistant",
+    ],
+  },
+  {
+    num: "17",
+    category: "digital",
+    title: "Branded Pharmacy Website & Online Store",
+    summary:
+      "Launch your own online pharmacy synced directly with POS stock, prices, and photos — receiving customer orders straight into Desktop & Mobile POS with COD tracking.",
+    icon: Globe,
+    bullets: [
+      "Branded storefront with smart medicine search, departments & location map",
+      "Upload medicine photos directly from Android Mobile POS camera",
+      "Live online order alerts, stock verification, dispatch & COD collection ledger",
+      "Automatic 'Scan to Shop Online' QR code printed on every pharmacy receipt",
+    ],
+  },
+  {
+    num: "18",
+    category: "digital",
+    title: "WhatsApp Alerts & 50+ Business Reports",
+    summary:
+      "Automated owner WhatsApp notifications paired with over 50 built-in pharmacy reports covering every rupee of sales, profit, tax, stock, expiry, FOC, Khata, and suppliers.",
+    icon: BellRing,
+    bullets: [
+      "Configurable WhatsApp alerts for daily closings, cash shortages & stock alerts",
+      "50+ filterable reports across 11 categories with 1-click PDF & Excel export",
+      "Gross & Net Profit, Hourly/Category/Company Sales, Tax & FOC registers",
+      "Outstanding Receivables, Payables, Stock Movement, Dead Stock & Expiry lists",
     ],
   },
 ];
 
 const TABS: { id: Category; label: string; count: number }[] = [
-  { id: "all", label: "All 12 Features", count: 12 },
-  { id: "counter", label: "Billing, Stock & Staff", count: 4 },
-  { id: "purchasing", label: "Purchasing, Khata & Reports", count: 3 },
-  { id: "digital", label: "Mobile, Owner App, AI & Web", count: 5 },
+  { id: "all", label: "All 18 Modules", count: 18 },
+  { id: "counter", label: "Billing, Stock & Damage", count: 6 },
+  { id: "finance", label: "Purchases, Khata & Finance", count: 4 },
+  { id: "compliance", label: "FBR, Printing & Sync", count: 3 },
+  { id: "digital", label: "Mobile, Owner, AI & Web", count: 5 },
+];
+
+const REPORT_GROUPS = [
+  {
+    title: "Sales & Revenue (16 Reports)",
+    items: [
+      "Daily Sales Summary",
+      "Net Sales Summary",
+      "Sales Detail (Invoices)",
+      "Sales by Payment Method",
+      "Hourly Sales",
+      "Top Selling Medicines",
+      "Least Selling Medicines",
+      "Product Sales Analysis",
+      "Category Sales & Profit",
+      "Manufacturer / Company Sales",
+      "Sales by Customer",
+      "Discount Report",
+      "FOC Given (Free Goods)",
+      "Returned Sales",
+      "Product Returns",
+      "Customer Returns",
+    ],
+  },
+  {
+    title: "Profitability & Accounting (12 Reports)",
+    items: [
+      "Gross Profit",
+      "Invoice Profit Analysis",
+      "Customer Profit Analysis",
+      "Monthly Profit & Loss",
+      "Income & Expense Analysis",
+      "Cash Book",
+      "Tax Summary (FBR Ready)",
+      "Collected Profit",
+      "Business Position (Net Worth)",
+      "Service Charges Report",
+      "Daily Closing Z-Report",
+      "Shift Audit Report",
+    ],
+  },
+  {
+    title: "Inventory, Expiry & Compliance (12 Reports)",
+    items: [
+      "Current Stock",
+      "Inventory Valuation",
+      "Low Stock / Reorder",
+      "Out of Stock",
+      "Negative Stock",
+      "Stock Movement Analysis",
+      "Batch Stock",
+      "Expiring / Expired Batches",
+      "Expired Stock",
+      "Medicine Master List",
+      "Damage & Supplier Claim Register",
+      "Narcotics Register",
+    ],
+  },
+  {
+    title: "Purchases, Khata & Suppliers (13 Reports)",
+    items: [
+      "Purchase Summary",
+      "Purchase Detail (Line-Level)",
+      "Purchase by Supplier",
+      "Purchase by Product",
+      "FOC / Bonus Stock Received",
+      "Purchase Discounts",
+      "Purchase Returns",
+      "Customer List",
+      "Credit Sales (Khata)",
+      "Outstanding Receivables",
+      "Customer Payments Received",
+      "Supplier List & Payments",
+      "Outstanding Payables",
+    ],
+  },
+];
+
+const MOBILE_CAPABILITIES = [
+  "Direct License-Key Activation (No .aivra File Needed)",
+  "Standalone, Main Server, or Live LAN Client Modes",
+  "Phone Camera Barcode & GS1 DataMatrix Scanner",
+  "Wireless Remote Scanner Mode (Phone → Desktop PC)",
+  "Retail & Wholesale Billing, FOC, Discounts & Khata",
+  "Bluetooth & Wi-Fi 58mm/80mm Receipt Print + WhatsApp PDF",
+  "Purchases, Mixed Units, Opening Stock & Reorder POs",
+  "42,000+ Medicine Catalog + Product Photo Upload",
+  "Sales Returns with 1-Tap Damage / Expiry / Supplier Claim",
+  "Full Customer Khata, Supplier Ledger & Cashbook",
+  "Live Online Orders, COD Tracking & Smart Push Alerts",
+  "Encrypted Offline SQLite, Backup/Restore & OTA Hot Updates",
 ];
 
 export function Features() {
@@ -221,14 +420,15 @@ export function Features() {
           <div className="max-w-2xl">
             <Reveal>
               <p className="font-display text-xs font-bold uppercase tracking-widest text-[#EA580C]">
-                Key Features of AivraSolPOS
+                Complete Feature Catalog — Desktop POS &amp; Mobile App
               </p>
               <h2 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.025em] text-slate-950 sm:text-4xl">
-                12 Practical Modules Engineered for Every Part of Your Pharmacy
+                18 Production Modules Built for Every Part of Your Pharmacy
               </h2>
               <p className="mt-3 text-base text-slate-600">
-                Everything you need from rapid counter billing to supplier ledgers, daily closing,
-                mobile access, and online store growth — unified in one platform.
+                From millisecond counter billing, mixed-unit purchasing, damage/expiry claims, and
+                FBR integration to 50+ reports, Android Mobile POS, Owner App, AI Assistant, and
+                your own Pharmacy Website.
               </p>
             </Reveal>
           </div>
@@ -269,9 +469,8 @@ export function Features() {
           {visible.map((feat, idx) => {
             const Icon = feat.icon;
             return (
-              <Reveal key={feat.num} delayMs={(idx % 3) * 60}>
+              <Reveal key={feat.num} delayMs={(idx % 3) * 50}>
                 <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-6 transition-all duration-300 hover:-translate-y-1 hover:border-orange-300 hover:shadow-[0_18px_40px_-18px_rgba(234,88,12,0.22)]">
-                  {/* Top orange slide-in bar on hover */}
                   <div className="absolute inset-x-0 top-0 h-[3px] origin-left scale-x-0 bg-[#EA580C] transition-transform duration-300 group-hover:scale-x-100" />
 
                   <div className="flex items-start justify-between gap-3">
@@ -288,7 +487,7 @@ export function Features() {
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">{feat.summary}</p>
 
-                  {feat.bullets && feat.bullets.length > 0 && (
+                  {feat.bullets.length > 0 && (
                     <ul className="mt-4 space-y-2 border-t border-stone-100 pt-4">
                       {feat.bullets.map((b) => (
                         <li
@@ -317,6 +516,105 @@ export function Features() {
               </Reveal>
             );
           })}
+        </div>
+
+        {/* Complete 50+ Built-In Reports & Android Mobile POS Matrix */}
+        <div className="mt-14 grid gap-6 lg:grid-cols-12">
+          {/* 50+ Reports Directory */}
+          <Reveal className="lg:col-span-7">
+            <div className="h-full rounded-3xl border border-stone-200/90 bg-white p-6 shadow-xs sm:p-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-[#EA580C] ring-1 ring-orange-100">
+                    <BarChart3 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="font-display text-[11px] font-bold uppercase tracking-widest text-[#EA580C]">
+                      PDF &amp; Excel Export Ready
+                    </p>
+                    <h3 className="font-display text-xl font-extrabold text-slate-950">
+                      50+ Built-In Reports &amp; Registers
+                    </h3>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-xs font-bold text-[#C2410C] ring-1 ring-orange-200">
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  Custom Date Ranges
+                </span>
+              </div>
+
+              <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                {REPORT_GROUPS.map((group) => (
+                  <div key={group.title} className="space-y-2.5">
+                    <h4 className="font-display text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                      {group.title}
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.items.map((rep) => (
+                        <span
+                          key={rep}
+                          className="rounded-lg border border-stone-200/90 bg-[#FAF8F6] px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-orange-300 hover:bg-orange-50/70 hover:text-[#C2410C]"
+                        >
+                          {rep}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Reveal>
+
+          {/* Complete Android Mobile POS Capability Spotlight */}
+          <Reveal delayMs={90} className="lg:col-span-5">
+            <div className="flex h-full flex-col justify-between rounded-3xl border-2 border-orange-200 bg-gradient-to-br from-[#FFF9F5] via-white to-orange-50/40 p-6 shadow-[0_18px_46px_-26px_rgba(234,88,12,0.25)] sm:p-8">
+              <div>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EA580C] text-white shadow-sm">
+                    <ScanLine className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="font-display text-[11px] font-bold uppercase tracking-widest text-[#EA580C]">
+                      Full Android Pharmacy POS
+                    </p>
+                    <h3 className="font-display text-xl font-extrabold text-slate-950">
+                      Everything in AivraSol Mobile App
+                    </h3>
+                  </div>
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                  Built on the exact same shared core engine as Desktop POS — run your pharmacy on
+                  Android standalone or synced live over Wi-Fi with your Main PC.
+                </p>
+
+                <ul className="mt-5 space-y-2.5">
+                  {MOBILE_CAPABILITIES.map((cap) => (
+                    <li key={cap} className="flex items-start gap-2.5 text-xs font-medium text-slate-700">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#EA580C]" />
+                      <span>{cap}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-2.5 border-t border-orange-200/70 pt-5">
+                <Link
+                  href="/android-app"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#C2410C]"
+                >
+                  Android POS APK
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  href="/owner-app"
+                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-white px-4 py-2.5 text-xs font-bold text-[#C2410C] transition-colors hover:bg-orange-50"
+                >
+                  Owner App APK
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          </Reveal>
         </div>
       </div>
     </section>
