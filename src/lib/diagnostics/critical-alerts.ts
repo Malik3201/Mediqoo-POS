@@ -42,7 +42,8 @@ export async function processCriticalIncidentAlert(
     ? new Date(incident.alert_email.sent_at).getTime()
     : 0;
   const cooldownMs = settings.cooldown_minutes * 60 * 1000;
-  const shouldEmail =
+  let fleetSuppressed = false;
+  let shouldEmail =
     settings.email_enabled &&
     Boolean(settings.recipient_email) &&
     (Boolean(params.forceEmail) ||
@@ -50,6 +51,28 @@ export async function processCriticalIncidentAlert(
       Boolean(params.reopenedFromResolved) ||
       !lastSentMs ||
       now - lastSentMs >= cooldownMs);
+
+  // Fleet-wide storm guard: if the exact same risk_code/error_name already emailed >= 2 times
+  // across the fleet within 60 minutes, keep saving incidents + AI diagnosis without flooding inbox.
+  if (shouldEmail && !params.forceEmail) {
+    try {
+      const fleetWindow = new Date(now - 60 * 60 * 1000);
+      const recentSameEmails = await TelemetryIncident.countDocuments({
+        id: { $ne: incident.id },
+        "alert_email.sent": true,
+        "alert_email.sent_at": { $gte: fleetWindow },
+        ...(incident.risk_code
+          ? { risk_code: incident.risk_code }
+          : { error_name: incident.error_name }),
+      });
+      if (recentSameEmails >= 2) {
+        shouldEmail = false;
+        fleetSuppressed = true;
+      }
+    } catch {
+      // non-fatal
+    }
+  }
 
   // 1. Auto-queue full log bundle pull if none queued recently (30m window)
   let logPullQueued = false;
@@ -112,7 +135,7 @@ export async function processCriticalIncidentAlert(
         exact_log_tail: incident.exact_log_tail,
         metadata: incident.metadata,
       },
-      { useAi: settings.ai_analysis_enabled, timeoutMs: 8500 }
+      { useAi: settings.ai_analysis_enabled, timeoutMs: 14000 }
     );
     incident.ai_diagnosis = diagnosis;
     analyzed = true;
@@ -175,6 +198,16 @@ export async function processCriticalIncidentAlert(
     };
     emailSent = sendRes.sent;
     emailError = sendRes.error || null;
+  } else if (fleetSuppressed) {
+    emailError = "fleet_cooldown_suppressed";
+    incident.alert_email = {
+      sent: Boolean(incident.alert_email?.sent),
+      sent_at: incident.alert_email?.sent_at || null,
+      recipient: settings.recipient_email,
+      error: "fleet_cooldown_suppressed",
+      last_attempt_at: new Date(),
+      alert_count: Number(incident.alert_email?.alert_count || 0),
+    };
   }
 
   await incident.save().catch(() => {});

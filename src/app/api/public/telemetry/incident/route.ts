@@ -11,6 +11,7 @@ import {
   findPendingDiagnosticRequest,
 } from "@/lib/diagnostics/pos-auth";
 import {
+  isAuditWarningOnlyIncident,
   isBenignDiagnosticNoise,
   isGenuineCriticalIncident,
   CRASH_INCIDENT_CATEGORIES,
@@ -102,10 +103,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Downgrade printer-not-configured setup warnings cleanly so they never show as Critical crashes.
-    const isConfigWarning = /receipt printer is not configured|printer is not configured/i.test(errorMessage);
-    const rawEffectiveSeverity: IncidentSeverity = isConfigWarning ? "warning" : severity;
+    // Downgrade printer setup warnings, pre-existing batch drift audits, and blank-name client stubs
+    // to calm "warning" so only genuine crashes/corruption trigger red CRITICAL alarms & emails.
+    const isAuditWarning = isAuditWarningOnlyIncident({
+      role: identity.seat.role,
+      risk_code: riskCode,
+      error_name: errorName,
+      error_message: errorMessage,
+      metadata,
+    });
+    const rawEffectiveSeverity: IncidentSeverity = isAuditWarning ? "warning" : severity;
     const isTrulyCritical = isGenuineCriticalIncident({
+      role: identity.seat.role,
       severity: rawEffectiveSeverity,
       category,
       error_name: errorName,
@@ -113,7 +122,7 @@ export async function POST(req: NextRequest) {
       risk_code: riskCode,
       metadata,
     });
-    const effectiveSeverity: IncidentSeverity = isConfigWarning
+    const effectiveSeverity: IncidentSeverity = isAuditWarning
       ? "warning"
       : rawEffectiveSeverity === "critical" && !isTrulyCritical
         ? "error"

@@ -104,13 +104,46 @@ export const CRASH_INCIDENT_CATEGORIES = ["react_crash", "electron_fatal", "unha
 const GENUINE_CRITICAL_TEXT_RE =
   /(corrupt|decrypt|safe mode|wal|quarantin|enospc|disk full|no space left|overwrite|record drop|dropped sharply|duplicate invoice|duplicate live invoice|batch.*drift|batches\.qty|schema.*reject|atomic.*fail|write fail|invariant|data loss|renderprocessgone|uncaughtexception|unhandledrejection|typeerror|referenceerror)/i;
 
+export function isClientBlankNameStubIncident(input: {
+  role?: string | null;
+  error_name?: string | null;
+  metadata?: Record<string, any> | null;
+}): boolean {
+  if (String(input.role || "") !== "client") return false;
+  if (!/corruptproductnumbers/i.test(String(input.error_name || ""))) return false;
+  const samples = Array.isArray(input.metadata?.samples) ? input.metadata!.samples : [];
+  return (
+    samples.length > 0 &&
+    samples.every((s: unknown) => typeof s === "string" && /^[^:]+:\s*$/.test(s.trim()))
+  );
+}
+
+export function isAuditWarningOnlyIncident(input: {
+  role?: string | null;
+  risk_code?: string | null;
+  error_name?: string | null;
+  error_message?: string | null;
+  metadata?: Record<string, any> | null;
+}): boolean {
+  const rc = String(input.risk_code || "");
+  const name = String(input.error_name || "");
+  const msg = String(input.error_message || "");
+  if (rc === "BATCH_STOCK_DRIFT" || /batchstockinvariantdrift/i.test(name)) return true;
+  if (isClientBlankNameStubIncident({ role: input.role, error_name: name, metadata: input.metadata })) {
+    return true;
+  }
+  if (/receipt printer is not configured|printer is not configured/i.test(msg)) return true;
+  return false;
+}
+
 /**
  * Single source of truth determining whether a telemetry incident is genuinely CRITICAL
  * (worthy of turning a terminal red CRITICAL and sending an Admin SMTP email alert).
- * Benign aborts, missing printer setup, slow UI dialogs, and single transient warnings
- * return FALSE here.
+ * Benign aborts, missing printer setup, pre-existing batch drift audits, blank-name client stubs,
+ * slow UI dialogs, and single transient warnings return FALSE here.
  */
 export function isGenuineCriticalIncident(input: {
+  role?: string | null;
   severity?: string | null;
   category?: string | null;
   error_name?: string | null;
@@ -123,6 +156,9 @@ export function isGenuineCriticalIncident(input: {
   }
   const msg = `${input.error_name || ""} ${input.error_message || ""}`;
   if (/receipt printer is not configured|printer is not configured|slowcheckout|slowprintspooler/i.test(msg)) {
+    return false;
+  }
+  if (isAuditWarningOnlyIncident(input)) {
     return false;
   }
 

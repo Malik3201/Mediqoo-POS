@@ -69,6 +69,31 @@ export function buildRuleBasedDiagnosis(input: DiagnosticAnalysisInput): Inciden
     };
   }
 
+  if (
+    input.role === "client" &&
+    combined.includes("corruptproductnumbers") &&
+    Array.isArray(input.metadata?.samples) &&
+    input.metadata.samples.length > 0 &&
+    input.metadata.samples.every((s: unknown) => typeof s === "string" && /^[^:]+:\s*$/.test(s.trim()))
+  ) {
+    return {
+      analyzed_at: now,
+      source: "rules",
+      model: null,
+      summary: "Legacy blank-name stub rows on Client PC (auto-cleared on LAN sync)",
+      root_cause:
+        "Yeh encrypted store corruption nahi hai — Client PC par purani blank-name stub rows (`id:` bina naam ke) reh gayi hain kyunke pehle Main ka bada snapshot limit se block ho jata tha. Main ke saath LAN connect hotay hi yeh saaf ho jayengi.",
+      fix_mode: "system_action",
+      fix_label: "Reconnect Client to Main on LAN",
+      steps: [
+        "Confirm karein ke Main aur Client dono same Wi-Fi/LAN aur latest v1.9.0+ par hain.",
+        "Client ko 1–2 minute connect rehne dein — Main ka authoritative snapshot blank-name stub rows remove kar dega.",
+      ],
+      suspected_area: "LAN sync snapshot / client stub rows",
+      safe_action: "pull_logs",
+    };
+  }
+
   if (combined.includes("batch_stock_drift") || combined.includes("batches.qty") || combined.includes("batch drift")) {
     return {
       analyzed_at: now,
@@ -347,19 +372,23 @@ export async function analyzeDiagnosticIncident(
       : "None";
 
     const systemPrompt = `You are a senior reliability engineer for AivraSol Pharmacy POS (Windows Electron desktop + React + LAN Main/Client sync + encrypted .enc local store + R2 cloud backups).
-Analyze the critical incident and respond with ONLY valid JSON (no markdown fences) matching this exact schema:
+Analyze the incident strictly from the provided evidence and respond with ONLY valid JSON (no markdown fences):
 {
   "summary": "short crisp English headline <= 90 chars",
-  "root_cause": "clear plain Roman Urdu explanation (1-2 sentences) of what actually went wrong and the risk",
+  "root_cause": "clear plain Roman Urdu explanation (1-2 sentences) grounded strictly in the logs/metadata — NO guessing",
   "fix_mode": "system_action" | "development_fix" | "manual_check",
   "fix_label": "short action title <= 45 chars",
   "steps": ["2 to 4 concrete numbered-free actionable steps in Roman Urdu/English"],
   "suspected_area": "file or subsystem name or null",
   "safe_action": "pull_logs" | "resolve" | "none"
 }
-Rules:
-- Use "system_action" ONLY when support/admin can fix it via system actions (clock sync, disk space, pull logs, reconnect LAN, printer setup, verify backup) without code changes.
-- Use "development_fix" when a code bug, crash, race condition, or schema/sync defect requires a developer patch & hot update.
+Strict evidence rules (NEVER speculate beyond the logs):
+- NEVER blame a hot update / app version upgrade unless a crash stack trace or error explicitly occurred during boot/upgrade.
+- If exact_log_tail contains "post-upgrade boot verified healthy", "storageVerified":true, or "lockedCriticalCount":0, state clearly that the encrypted store is HEALTHY (NOT corrupt).
+- Background integrity scans run immediately after startup: findings like BatchStockInvariantDrift firing seconds after launch (especially on single-PC or disconnected seats) usually reflect PRE-EXISTING historical mismatches being detected for the first time, NOT a new bug caused by the update.
+- Blank-name samples formatted like "xVdMBSu4J940:" (random ID followed by empty name) on a Client seat are legacy incomplete stub rows, NOT encrypted store corruption.
+- Use "system_action" ONLY when support/admin can resolve it without code changes (LAN reconnect, clock sync, disk space, printer setup, pull logs, verify backup).
+- Use "development_fix" ONLY when a real code bug, crash stack trace, or reproducible defect requires a patch.
 - Never suggest deleting pharmacy invoices, overwriting stock blindly, or modifying historical financial transactions.`;
 
     const userPrompt = [
