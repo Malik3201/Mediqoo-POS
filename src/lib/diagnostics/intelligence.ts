@@ -57,11 +57,11 @@ export interface RawHeartbeatEvaluationInput {
   };
 }
 
-function hoursSince(iso: string | null | undefined): number | null {
+function hoursSince(iso: string | null | undefined, referenceNowMs: number = Date.now()): number | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
-  return (Date.now() - ms) / 3600_000;
+  return (referenceNowMs - ms) / 3600_000;
 }
 
 export function isAndroidAppVersion(version: string | null | undefined, platform?: string | null): boolean {
@@ -267,8 +267,12 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
 
   // ── 5. Backup Health (Main Seat Only — Critical / Warning) ───────────────
   if (input.role === "main") {
-    const localAgeH = hoursSince(input.backup.last_local_backup_at);
-    const cloudAgeH = hoursSince(input.backup.last_cloud_backup_at);
+    // Backup timestamps are stamped using the POS PC's local clock; adjust reference `now`
+    // when severe clock skew exists so wrong Windows dates flag CLOCK_SKEW instead of a fake stale backup.
+    const skewSec = Number(input.server_clock_skew_sec || 0);
+    const localRefNowMs = Math.abs(skewSec) > 600 ? Date.now() + skewSec * 1000 : Date.now();
+    const localAgeH = hoursSince(input.backup.last_local_backup_at, localRefNowMs);
+    const cloudAgeH = hoursSince(input.backup.last_cloud_backup_at, localRefNowMs);
     const backupIsSevere =
       input.backup.local_status === "quarantined" ||
       input.backup.cloud_status === "quarantined" ||
@@ -408,14 +412,14 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
     input.integrity.unresolved_cash_overrides >= 3 ||
     input.integrity.cash_override_shortfall_total >= 5000
   ) {
-    score -= 18;
+    score -= 12;
     findings.push({
       code: "CASH_OVERRIDE_SPIKE",
       severity: "suspicious",
       category: "security",
-      title: `Unresolved Cash Overrides (${input.integrity.unresolved_cash_overrides})`,
-      detail: `${input.integrity.unresolved_cash_overrides} unresolved cash shortfall override(s) totaling Rs ${Math.round(input.integrity.cash_override_shortfall_total).toLocaleString()}.`,
-      recommended_action: "Review Cash Override Audit panel with pharmacy owner to verify cash custody.",
+      title: `Cash Payment Overrides (${input.integrity.unresolved_cash_overrides}) — Review`,
+      detail: `${input.integrity.unresolved_cash_overrides} unresolved "Pay Anyway" till override(s) totaling Rs ${Math.round(input.integrity.cash_override_shortfall_total).toLocaleString()}. Usually happens when supplier/expense cash is paid without Opening Cash Capital — NOT a record corruption bug.`,
+      recommended_action: "Ask pharmacy owner to confirm cash custody / add Opening Cash Capital in Cashbook if needed.",
     });
   }
 

@@ -187,6 +187,82 @@ export function buildRuleBasedDiagnosis(input: DiagnosticAnalysisInput): Inciden
     };
   }
 
+  if (combined.includes("printer is not configured") || combined.includes("printernotconfigured")) {
+    return {
+      analyzed_at: now,
+      source: "rules",
+      model: null,
+      summary: "Thermal receipt printer is not selected on this PC",
+      root_cause:
+        "Is PC ki POS settings mein receipt printer select nahi hai, is liye print request skip/fail hui. Yeh software crash ya data corruption nahi hai.",
+      fix_mode: "system_action",
+      fix_label: "Select Receipt Printer in Settings",
+      steps: [
+        "POS → Settings → Printing open karein aur installed thermal printer select karein.",
+        "Save kar ke ek Test Print chala kar confirm karein.",
+      ],
+      suspected_area: "POS Settings → Printing",
+      safe_action: "resolve",
+    };
+  }
+
+  if (combined.includes("slowprintspooler")) {
+    return {
+      analyzed_at: now,
+      source: "rules",
+      model: null,
+      summary: "Slow thermal printer driver / Windows spooler delay",
+      root_cause:
+        "Invoice save theek ho gayi hai, lekin Windows Print Spooler ya USB/driver ne print dene mein zyada waqt liya.",
+      fix_mode: "system_action",
+      fix_label: "Check Printer Driver & Clear Spooler",
+      steps: [
+        "Windows Services mein Print Spooler restart karein aur stuck print jobs clear karein.",
+        "USB cable/port aur printer driver check karein (duplicate/stuck queue hata dein).",
+      ],
+      suspected_area: "Windows Print Spooler / Printer Driver",
+      safe_action: "resolve",
+    };
+  }
+
+  if (combined.includes("slowcheckout")) {
+    return {
+      analyzed_at: now,
+      source: "rules",
+      model: null,
+      summary: "Slow billing checkout latency detected",
+      root_cause:
+        "Checkout save karne mein aam se zyada waqt laga (aksar slow hard disk, antivirus scan, ya LAN reconnect wait ki wajah se hota hai).",
+      fix_mode: "system_action",
+      fix_label: "Pull Logs & Check PC Disk / LAN Speed",
+      steps: [
+        "Full Logs pull kar ke dekhein ke delay save mein tha ya LAN sync reconnect mein.",
+        "POS PC par antivirus exclusion / free disk space aur LAN cable stability verify karein.",
+      ],
+      suspected_area: "billing checkout / disk IO / LAN sync",
+      safe_action: "pull_logs",
+    };
+  }
+
+  if (combined.includes("did-fail-load") && (combined.includes("-3") || combined.includes("about:srcdoc"))) {
+    return {
+      analyzed_at: now,
+      source: "rules",
+      model: null,
+      summary: "Harmless cancelled print preview frame (ERR_ABORTED -3)",
+      root_cause:
+        "Browser ne ek background print-preview frame cancel kiya tha — yeh koi crash ya data issue nahi hai. Latest hot update mein isay pehle hi ignore kar diya gaya hai.",
+      fix_mode: "system_action",
+      fix_label: "Safe to Resolve (Update App if Older)",
+      steps: [
+        "Is incident ko safely Resolve mark karein.",
+        "Confirm karein ke pharmacy latest v1.8.9+ hot update par hai.",
+      ],
+      suspected_area: "print preview iframe",
+      safe_action: "resolve",
+    };
+  }
+
   if (
     combined.includes("react_crash") ||
     combined.includes("electron_fatal") ||
@@ -244,14 +320,19 @@ export async function analyzeDiagnosticIncident(
     await connectToDatabase();
     await seedModelsIfEmpty();
 
-    const modelDoc: any =
-      (await AiModelRegistry.findOne({ enabled: true, is_default: true }).lean()) ||
-      (await AiModelRegistry.findOne({ enabled: true, availability: "available" }).lean()) ||
-      (await AiModelRegistry.findOne({ enabled: true }).lean());
-
-    if (!modelDoc?.provider_model_id) {
+    const allModels: any[] = await AiModelRegistry.find({ enabled: true }).lean();
+    const primaryModel =
+      allModels.find((m) => m.is_default) ||
+      allModels.find((m) => m.availability === "available") ||
+      allModels[0];
+    if (!primaryModel?.provider_model_id) {
+      console.warn("[diagnostics:ai-advisor] fallback to rules: no enabled AI model in AiModelRegistry");
       return fallback;
     }
+    const secondaryModel = allModels.find(
+      (m) => m.provider_model_id && m.provider_model_id !== primaryModel.provider_model_id
+    );
+    const candidateModels = [primaryModel, secondaryModel].filter(Boolean);
 
     const cleanLogTail = (input.exact_log_tail || [])
       .slice(-25)
@@ -291,64 +372,93 @@ Rules:
       `Exact Log Tail:\n${cleanLogTail || "None"}`,
     ].join("\n\n");
 
-    const aiPromise = executeChat({
-      model: modelDoc.provider_model_id,
-      modelProvider: modelDoc.provider === "custom" ? "custom" : "groq",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      maxTokens: 550,
-      estTokens: 1200,
-    });
+    const timeoutMs = options?.timeoutMs ?? 15000;
+    let lastFallbackReason = "unknown";
 
-    const timeoutMs = options?.timeoutMs ?? 9000;
-    const res = await Promise.race([
-      aiPromise,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
-    ]);
+    for (const modelDoc of candidateModels) {
+      const aiPromise = executeChat({
+        model: modelDoc.provider_model_id,
+        modelProvider: modelDoc.provider === "custom" ? "custom" : "groq",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        // Reasoning models (e.g. gpt-oss-20b) spend output tokens on internal reasoning before JSON;
+        // 1400 prevents empty/truncated JSON responses while staying fast and cheap.
+        maxTokens: 1400,
+        estTokens: 2000,
+      });
 
-    if (!res || !res.ok) return fallback;
-    const rawContent = String(res.result?.message?.content || "").trim();
-    if (!rawContent) return fallback;
+      const res = await Promise.race([
+        aiPromise,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+      ]);
 
-    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return fallback;
-    const parsed = JSON.parse(jsonMatch[0]);
+      if (!res) {
+        lastFallbackReason = `${modelDoc.provider_model_id}: timeout after ${timeoutMs}ms`;
+        continue;
+      }
+      if (!res.ok) {
+        lastFallbackReason = `${modelDoc.provider_model_id}: ${res.error}`;
+        continue;
+      }
+      const rawContent = String(res.result?.message?.content || "").trim();
+      if (!rawContent) {
+        lastFallbackReason = `${modelDoc.provider_model_id}: empty message.content`;
+        continue;
+      }
 
-    const fixMode =
-      parsed.fix_mode === "system_action" ||
-      parsed.fix_mode === "development_fix" ||
-      parsed.fix_mode === "manual_check"
-        ? parsed.fix_mode
-        : fallback.fix_mode;
-    const safeAction =
-      parsed.safe_action === "pull_logs" ||
-      parsed.safe_action === "resolve" ||
-      parsed.safe_action === "none"
-        ? parsed.safe_action
-        : "pull_logs";
+      const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) {
+        lastFallbackReason = `${modelDoc.provider_model_id}: non-JSON response`;
+        continue;
+      }
+      let parsed: any;
+      try {
+        parsed = JSON.parse(jsonMatch[0]);
+      } catch {
+        lastFallbackReason = `${modelDoc.provider_model_id}: invalid JSON`;
+        continue;
+      }
 
-    const steps = Array.isArray(parsed.steps)
-      ? parsed.steps
-          .map((s: any) => String(s || "").trim())
-          .filter(Boolean)
-          .slice(0, 5)
-      : fallback.steps;
+      const fixMode =
+        parsed.fix_mode === "system_action" ||
+        parsed.fix_mode === "development_fix" ||
+        parsed.fix_mode === "manual_check"
+          ? parsed.fix_mode
+          : fallback.fix_mode;
+      const safeAction =
+        parsed.safe_action === "pull_logs" ||
+        parsed.safe_action === "resolve" ||
+        parsed.safe_action === "none"
+          ? parsed.safe_action
+          : "pull_logs";
 
-    return {
-      analyzed_at: new Date(),
-      source: "ai",
-      model: modelDoc.provider_model_id,
-      summary: String(parsed.summary || fallback.summary).slice(0, 140),
-      root_cause: String(parsed.root_cause || fallback.root_cause).slice(0, 700),
-      fix_mode: fixMode,
-      fix_label: String(parsed.fix_label || fallback.fix_label).slice(0, 80),
-      steps: steps.length > 0 ? steps : fallback.steps,
-      suspected_area: parsed.suspected_area ? String(parsed.suspected_area).slice(0, 140) : fallback.suspected_area,
-      safe_action: safeAction,
-    };
-  } catch {
+      const steps = Array.isArray(parsed.steps)
+        ? parsed.steps
+            .map((s: any) => String(s || "").trim())
+            .filter(Boolean)
+            .slice(0, 5)
+        : fallback.steps;
+
+      return {
+        analyzed_at: new Date(),
+        source: "ai",
+        model: modelDoc.provider_model_id,
+        summary: String(parsed.summary || fallback.summary).slice(0, 140),
+        root_cause: String(parsed.root_cause || fallback.root_cause).slice(0, 700),
+        fix_mode: fixMode,
+        fix_label: String(parsed.fix_label || fallback.fix_label).slice(0, 80),
+        steps: steps.length > 0 ? steps : fallback.steps,
+        suspected_area: parsed.suspected_area ? String(parsed.suspected_area).slice(0, 140) : fallback.suspected_area,
+        safe_action: safeAction,
+      };
+    }
+
+    console.warn("[diagnostics:ai-advisor] fallback to rules:", lastFallbackReason);
+    return fallback;
+  } catch (err: any) {
+    console.warn("[diagnostics:ai-advisor] fallback to rules exception:", err?.message || String(err));
     return fallback;
   }
 }
