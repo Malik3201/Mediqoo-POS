@@ -10,6 +10,8 @@ import {
 import {
   evaluateTerminalHealth,
   isAndroidAppVersion,
+  isNewerSemver,
+  CRASH_INCIDENT_CATEGORIES,
 } from "@/lib/diagnostics/intelligence";
 
 export async function OPTIONS() {
@@ -131,6 +133,34 @@ export async function POST(req: NextRequest) {
     const memoryMb = safeNullableNum(body.memory_mb);
     const uptimeSec = Math.max(0, Math.round(safeNum(body.uptime_sec, 0)));
 
+    // Auto-resolve older-version open incidents once this seat upgrades to a newer hot update
+    if (appVersion && appVersion !== "unknown") {
+      const priorOpen: any[] = await TelemetryIncident.find({
+        license_id: identity.license.id,
+        machine_id: identity.seat.machine_id,
+        status: { $in: ["open", "acknowledged"] },
+        app_version: { $ne: appVersion },
+      })
+        .select("id app_version")
+        .lean();
+      const idsToResolve = priorOpen
+        .filter((inc) => isNewerSemver(appVersion, inc.app_version))
+        .map((inc) => inc.id);
+      if (idsToResolve.length > 0) {
+        await TelemetryIncident.updateMany(
+          { id: { $in: idsToResolve } },
+          {
+            $set: {
+              status: "resolved",
+              resolved_by: "system-upgrade-auto-resolve",
+              resolved_at: now,
+              resolution_note: `Auto-resolved after upgrade to v${appVersion}`,
+            },
+          }
+        ).catch(() => {});
+      }
+    }
+
     // Fetch ONLY active (seen in last 72h) same-platform sibling seats under the same license
     const activeSeatCutoff = new Date(Date.now() - 72 * 3600 * 1000);
     const selfIsAndroid = isAndroidAppVersion(appVersion, platform);
@@ -146,7 +176,8 @@ export async function POST(req: NextRequest) {
         license_id: identity.license.id,
         machine_id: identity.seat.machine_id,
         status: { $in: ["open", "acknowledged"] },
-        category: { $in: ["react_crash", "electron_fatal", "unhandled_error"] },
+        severity: { $in: ["critical", "error"] },
+        category: { $in: CRASH_INCIDENT_CATEGORIES },
         last_seen_at: { $gte: new Date(Date.now() - 24 * 3600 * 1000) },
       }),
       findPendingDiagnosticRequest(identity.license.id, identity.seat.machine_id).catch(
@@ -202,7 +233,7 @@ export async function POST(req: NextRequest) {
             storage,
             performance: {
               ...performance,
-              crash_count_24h: Math.max(performance.crash_count_24h, openCrashCount24h),
+              crash_count_24h: openCrashCount24h,
             },
             integrity,
             health_score: evaluation.health_score,

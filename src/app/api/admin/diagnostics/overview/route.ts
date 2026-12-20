@@ -11,6 +11,8 @@ import DiagnosticLogRequest from "@/models/DiagnosticLogRequest";
 import {
   classifyVersionMismatchSeverity,
   isAndroidAppVersion,
+  isBenignDiagnosticNoise,
+  CRASH_INCIDENT_CATEGORIES,
 } from "@/lib/diagnostics/intelligence";
 
 const ONLINE_THRESHOLD_MS = 2 * 3600 * 1000; // heartbeat runs every ~90m
@@ -74,12 +76,20 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Open crash counts per seat
-    const openIncidentsBySeat = new Map<string, number>();
+    // Open incidents per seat split accurately by real severity (WARNING never turns a seat red CRITICAL!)
+    const openCriticalBySeat = new Map<string, number>();
+    const openWarningBySeat = new Map<string, number>();
     for (const inc of incidents) {
-      if (inc.status === "open" || inc.status === "acknowledged") {
-        const key = `${inc.license_id}::${inc.machine_id}`;
-        openIncidentsBySeat.set(key, (openIncidentsBySeat.get(key) || 0) + 1);
+      if (inc.status !== "open" && inc.status !== "acknowledged") continue;
+      if (isBenignDiagnosticNoise(inc.error_name, inc.error_message, inc.metadata)) continue;
+      const key = `${inc.license_id}::${inc.machine_id}`;
+      const isRealCritical =
+        inc.severity === "critical" ||
+        (inc.severity === "error" && (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(inc.category));
+      if (isRealCritical) {
+        openCriticalBySeat.set(key, (openCriticalBySeat.get(key) || 0) + 1);
+      } else {
+        openWarningBySeat.set(key, (openWarningBySeat.get(key) || 0) + 1);
       }
     }
 
@@ -98,7 +108,9 @@ export async function GET(req: NextRequest) {
       const client = lic?.client_id ? clientById.get(lic.client_id) : null;
       const project = lic?.project_id ? projectById.get(lic.project_id) : null;
       const h = healthByKey.get(key);
-      const openIncCount = openIncidentsBySeat.get(key) || 0;
+      const openCriticalCount = openCriticalBySeat.get(key) || 0;
+      const openWarningCount = openWarningBySeat.get(key) || 0;
+      const openIncCount = openCriticalCount + openWarningCount;
       const latestLogReq = latestReqBySeat.get(key) || null;
 
       const appVersion = String(h?.app_version || s.last_seen_version || "unknown");
@@ -109,9 +121,13 @@ export async function GET(req: NextRequest) {
       const online = lastSeenMs > 0 && now - lastSeenMs <= ONLINE_THRESHOLD_MS;
       const isActiveRecently = lastSeenMs > 0 && now - lastSeenMs <= ACTIVE_SEAT_VERSION_WINDOW_MS;
 
-      // Strip any stale cross-platform VERSION_MISMATCH persisted before the platform-track fix
+      // Strip stale VERSION_MISMATCH and stale RECENT_CRASHES when no open critical crashes remain
       const findings: HealthFinding[] = Array.isArray(h?.active_findings)
-        ? h.active_findings.filter((f: HealthFinding) => f.code !== "VERSION_MISMATCH")
+        ? h.active_findings.filter(
+            (f: HealthFinding) =>
+              f.code !== "VERSION_MISMATCH" &&
+              !(f.code === "RECENT_CRASHES" && openCriticalCount === 0)
+          )
         : [];
 
       const trackVersions = versionsByLicenseTrack.get(`${s.license_id}::${seatTrack}`);
@@ -136,14 +152,23 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      if (openIncCount > 0 && !findings.some((f) => f.code === "RECENT_CRASHES")) {
+      if (openCriticalCount > 0 && !findings.some((f) => f.code === "RECENT_CRASHES")) {
         findings.push({
           code: "OPEN_INCIDENTS",
           severity: "critical",
           category: "crash",
-          title: `${openIncCount} Open Error/Crash Issue${openIncCount > 1 ? "s" : ""}`,
-          detail: "Unresolved crash or error reports are waiting in Crash Radar.",
+          title: `${openCriticalCount} Open Crash Issue${openCriticalCount > 1 ? "s" : ""}`,
+          detail: "Unresolved critical crash reports are waiting in Crash Radar.",
           recommended_action: "Inspect Crash Radar tab for exact stack trace and log tail.",
+        });
+      } else if (openWarningCount > 0 && openCriticalCount === 0) {
+        findings.push({
+          code: "OPEN_WARNINGS",
+          severity: "warning",
+          category: "performance",
+          title: `${openWarningCount} Warning / Setup Notice${openWarningCount > 1 ? "s" : ""}`,
+          detail: "Non-crash warning(s) such as slow checkout or unconfigured printer.",
+          recommended_action: "Review Crash & Error Radar tab and resolve after checking.",
         });
       }
 
@@ -154,11 +179,13 @@ export async function GET(req: NextRequest) {
 
       const healthScore =
         typeof h?.health_score === "number"
-          ? openIncCount > 0
+          ? openCriticalCount > 0
             ? Math.min(h.health_score, 65)
             : findings.length === 0
               ? 100
-              : h.health_score
+              : openWarningCount > 0 && findings.length === 1
+                ? Math.max(h.health_score, 85)
+                : h.health_score
           : findings.some((f) => f.severity === "critical")
             ? 75
             : findings.length > 0
@@ -224,12 +251,15 @@ export async function GET(req: NextRequest) {
     });
 
     const openIncidents = incidents.filter(
-      (i) => i.status === "open" || i.status === "acknowledged"
+      (i) =>
+        (i.status === "open" || i.status === "acknowledged") &&
+        !isBenignDiagnosticNoise(i.error_name, i.error_message, i.metadata)
     );
-    const crashes24h = incidents.filter(
+    const crashes24h = openIncidents.filter(
       (i) =>
         new Date(i.last_seen_at) >= since24h &&
-        ["react_crash", "electron_fatal", "unhandled_error"].includes(i.category)
+        (i.severity === "critical" || i.severity === "error") &&
+        (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(i.category)
     );
 
     const kpis = {

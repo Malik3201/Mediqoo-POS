@@ -76,6 +76,31 @@ function parseSemverTuple(version: string): [number, number, number] | null {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
+export function isBenignDiagnosticNoise(
+  errorName: string | null | undefined,
+  errorMessage: string | null | undefined,
+  metadata?: any
+): boolean {
+  const combined = `${errorName || ""} ${errorMessage || ""} ${JSON.stringify(metadata || {})}`.toLowerCase();
+  return (
+    combined.includes("did-fail-load (-3)") ||
+    (combined.includes("did-fail-load") && combined.includes('"code":-3')) ||
+    combined.includes("about:srcdoc") ||
+    combined.includes("err_aborted")
+  );
+}
+
+export function isNewerSemver(newer: string | null | undefined, older: string | null | undefined): boolean {
+  const a = parseSemverTuple(String(newer || ""));
+  const b = parseSemverTuple(String(older || ""));
+  if (!a || !b) return false;
+  if (a[0] !== b[0]) return a[0] > b[0];
+  if (a[1] !== b[1]) return a[1] > b[1];
+  return a[2] > b[2];
+}
+
+export const CRASH_INCIDENT_CATEGORIES = ["react_crash", "electron_fatal", "unhandled_error"] as const;
+
 export function classifyVersionMismatchSeverity(
   versionA: string,
   versionB: string
@@ -383,6 +408,66 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
  * and marks stale >48h pending requests as expired.
  * Hooked into existing daily `runScheduledStorageMaintenance()` — 0 new Vercel crons!
  */
+export async function recomputeTerminalHealthState(params: {
+  TerminalHealthModel: any;
+  TelemetryIncidentModel: any;
+  LicenseSeatModel: any;
+  license_id: string;
+  machine_id: string;
+}): Promise<void> {
+  const doc: any = await params.TerminalHealthModel.findOne({
+    license_id: params.license_id,
+    machine_id: params.machine_id,
+  });
+  if (!doc) return;
+
+  const since24h = new Date(Date.now() - 24 * 3600 * 1000);
+  const activeSeatCutoff = new Date(Date.now() - 72 * 3600 * 1000);
+  const selfIsAndroid = isAndroidAppVersion(doc.app_version, doc.platform);
+
+  const [siblingSeats, openCrashCount24h] = await Promise.all([
+    params.LicenseSeatModel.find({
+      license_id: params.license_id,
+      machine_id: { $ne: params.machine_id },
+      last_seen_at: { $gte: activeSeatCutoff },
+    })
+      .select("last_seen_version")
+      .lean(),
+    params.TelemetryIncidentModel.countDocuments({
+      license_id: params.license_id,
+      machine_id: params.machine_id,
+      status: { $in: ["open", "acknowledged"] },
+      severity: { $in: ["critical", "error"] },
+      category: { $in: CRASH_INCIDENT_CATEGORIES },
+      last_seen_at: { $gte: since24h },
+    }),
+  ]);
+
+  const siblingVersions = (siblingSeats as any[])
+    .map((s) => String(s?.last_seen_version || "").trim())
+    .filter((v) => v && v !== "unknown" && isAndroidAppVersion(v) === selfIsAndroid);
+
+  const evalRes = evaluateTerminalHealth({
+    app_version: doc.app_version || "unknown",
+    role: doc.role === "client" ? "client" : "main",
+    server_clock_skew_sec: doc.server_clock_skew_sec || 0,
+    free_disk_mb: doc.free_disk_mb ?? null,
+    sibling_versions: siblingVersions,
+    open_crash_count_24h: openCrashCount24h,
+    sync: doc.sync || { mode: "idle", connected: false, peers: 0, health_state: "connected_verified", pending_count: 0, review_count: 0, quarantined_count: 0, main_app_version: null, last_error: null },
+    backup: doc.backup || { local_status: null, last_local_backup_at: null, cloud_status: null, last_cloud_backup_at: null, last_error: null, low_disk: false },
+    storage: doc.storage || { healthy: true, safe_mode: false, locked_collections: [], critical_warnings_count: 0, pending_journal_count: 0 },
+    performance: { ...(doc.performance || {}), crash_count_24h: openCrashCount24h },
+    integrity: doc.integrity || { products_count: 0, negative_stock_count: 0, invoices_24h: 0, unresolved_cash_overrides: 0, cash_override_shortfall_total: 0, stock_losses_24h: 0, manual_adjustments_24h: 0, fbr_pending: 0, fbr_rejected: 0 },
+  });
+
+  doc.performance = { ...(doc.performance?.toObject ? doc.performance.toObject() : doc.performance || {}), crash_count_24h: openCrashCount24h };
+  doc.health_score = evalRes.health_score;
+  doc.risk_level = evalRes.risk_level;
+  doc.active_findings = evalRes.active_findings;
+  await doc.save();
+}
+
 export async function cleanupExpiredDiagnosticBundles(): Promise<{
   expiredPending: number;
   deletedR2Objects: number;

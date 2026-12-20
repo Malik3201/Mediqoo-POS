@@ -3,6 +3,9 @@ import connectToDatabase from "@/lib/db";
 import { AdminAuthError, requireAdminRequest } from "@/lib/admin-auth";
 import { recordAdminActivity } from "@/lib/audit-logger";
 import TelemetryIncident, { type IncidentStatus } from "@/models/TelemetryIncident";
+import TerminalHealth from "@/models/TerminalHealth";
+import LicenseSeat from "@/models/LicenseSeat";
+import { recomputeTerminalHealthState } from "@/lib/diagnostics/intelligence";
 
 const ALLOWED_STATUS = new Set<IncidentStatus>([
   "open",
@@ -43,6 +46,15 @@ export async function PATCH(
       doc.resolved_at = null;
     }
     await doc.save();
+
+    // Immediately recompute this terminal's live health so resolving clears Critical instantaneously
+    await recomputeTerminalHealthState({
+      TerminalHealthModel: TerminalHealth,
+      TelemetryIncidentModel: TelemetryIncident,
+      LicenseSeatModel: LicenseSeat,
+      license_id: doc.license_id,
+      machine_id: doc.machine_id,
+    }).catch(() => {});
 
     await recordAdminActivity({
       actor,

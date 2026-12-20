@@ -10,6 +10,7 @@ import {
   authenticateTelemetryDevice,
   findPendingDiagnosticRequest,
 } from "@/lib/diagnostics/pos-auth";
+import { isBenignDiagnosticNoise, CRASH_INCIDENT_CATEGORIES } from "@/lib/diagnostics/intelligence";
 
 const ALLOWED_CATEGORIES = new Set<IncidentCategory>([
   "react_crash",
@@ -64,6 +65,27 @@ export async function POST(req: NextRequest) {
 
     const errorName = String(body.error_name || "Error").slice(0, 120);
     const errorMessage = String(body.error_message || "Unknown POS error").slice(0, 2000);
+    const metadata =
+      body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
+        ? body.metadata
+        : {};
+
+    // Drop harmless Chromium preview-abort noise (e.g. did-fail-load -3 / about:srcdoc) server-side
+    // so older POS clients never trigger false Critical crash alarms.
+    if (isBenignDiagnosticNoise(errorName, errorMessage, metadata)) {
+      const diagnosticRequest = await findPendingDiagnosticRequest(
+        identity.license.id,
+        identity.seat.machine_id
+      ).catch(() => null);
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: "benign_browser_abort", diagnostic_request: diagnosticRequest },
+        { headers: TELEMETRY_CORS }
+      );
+    }
+
+    // Downgrade printer-not-configured setup warnings cleanly so they never show as Critical crashes.
+    const isConfigWarning = /receipt printer is not configured|printer is not configured/i.test(errorMessage);
+    const effectiveSeverity: IncidentSeverity = isConfigWarning ? "warning" : severity;
     const appVersion = String(body.app_version || "unknown").slice(0, 40);
     const route = body.route ? String(body.route).slice(0, 160) : null;
     const stackTrace = body.stack_trace ? String(body.stack_trace).slice(0, 12000) : null;
@@ -102,10 +124,8 @@ export async function POST(req: NextRequest) {
           .filter(Boolean)
       : [];
 
-    const metadata =
-      body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
-        ? body.metadata
-        : {};
+    const rawMetadataIgnored = metadata;
+    void rawMetadataIgnored;
 
     const now = new Date();
     const existing: any = await TelemetryIncident.findOne({ dedup_key: dedupKey }).lean();
@@ -122,6 +142,7 @@ export async function POST(req: NextRequest) {
           $inc: { occurrence_count: 1 },
           $set: {
             last_seen_at: now,
+            severity: effectiveSeverity,
             error_message: errorMessage,
             stack_trace: stackTrace || existing.stack_trace,
             component_stack: componentStack || existing.component_stack,
@@ -150,7 +171,7 @@ export async function POST(req: NextRequest) {
         hostname: String(body.hostname || identity.seat.hostname || "") || null,
         platform: String(body.platform || "desktop").slice(0, 32),
         app_version: appVersion,
-        severity,
+        severity: effectiveSeverity,
         category,
         route,
         error_name: errorName,
@@ -169,8 +190,11 @@ export async function POST(req: NextRequest) {
       savedId = created.id;
     }
 
-    // Immediately bump crash counter on TerminalHealth so Fleet Radar reflects critical state right away
-    if (category === "react_crash" || category === "electron_fatal" || category === "unhandled_error") {
+    // Immediately bump crash counter on TerminalHealth ONLY for real critical crash incidents
+    const isRealCrash =
+      effectiveSeverity === "critical" &&
+      (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(category);
+    if (isRealCrash) {
       await TerminalHealth.updateOne(
         { license_id: identity.license.id, machine_id: identity.seat.machine_id },
         {
