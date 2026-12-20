@@ -309,6 +309,19 @@ export default function FleetDiagnosticsPage() {
     void loadOverview();
   }, [loadOverview]);
 
+  // Auto-refresh every 5s while any remote log pull is pending/uploading so completed logs appear immediately
+  useEffect(() => {
+    const hasActivePull = Boolean(
+      data?.log_requests?.some((r) => r.status === "pending" || r.status === "uploading") ||
+        (data?.kpis?.pending_log_requests ?? 0) > 0
+    );
+    if (!hasActivePull) return;
+    const timer = setInterval(() => {
+      void loadOverview(true);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [data?.log_requests, data?.kpis?.pending_log_requests, loadOverview]);
+
   const requestRemoteLogs = async (
     target: { license_id: string; machine_id: string; pharmacy_name: string; seat_label: string },
     opts?: { include_hours?: number; include_prev_log?: boolean; reason?: string }
@@ -1481,7 +1494,7 @@ export default function FleetDiagnosticsPage() {
               />
             </div>
             <div className="rounded-md bg-muted/60 p-2.5 text-xs text-muted-foreground">
-              The terminal automatically checks for log pull commands every <strong>~60 seconds</strong> and uploads its full secret-redacted logs directly to R2 (or click <strong>Settings → Send Diagnostic Logs</strong> on the POS for instant 3-second upload).
+              The terminal automatically checks for log pull commands every <strong>~12–30 seconds</strong> while online (or instantly on reconnect) and uploads its full secret-redacted logs directly to R2. This view auto-refreshes every 5 seconds while a pull is pending.
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={() => setPullModalTarget(null)}>

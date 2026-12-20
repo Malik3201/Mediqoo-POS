@@ -139,11 +139,17 @@ export async function findPendingDiagnosticRequest(
   licenseId: string,
   machineId: string
 ): Promise<PendingDiagnosticDirective | null> {
-  const cutoff = new Date(Date.now() - 48 * 3600 * 1000);
+  const now = Date.now();
+  const cutoff = new Date(now - 48 * 3600 * 1000);
+  const stuckUploadingCutoff = new Date(now - 2 * 60 * 1000);
   const reqDoc: any = await DiagnosticLogRequest.findOne({
     license_id: licenseId,
     machine_id: machineId,
-    status: "pending",
+    $or: [
+      { status: "pending" },
+      // Recover requests stranded in "uploading" when a pharmacy PC lost internet mid-upload
+      { status: "uploading", updated_at: { $lt: stuckUploadingCutoff } },
+    ],
   })
     .sort({ requested_at: -1 })
     .lean();
@@ -152,10 +158,17 @@ export async function findPendingDiagnosticRequest(
 
   if (reqDoc.requested_at && new Date(reqDoc.requested_at) < cutoff) {
     await DiagnosticLogRequest.updateOne(
-      { id: reqDoc.id, status: "pending" },
+      { id: reqDoc.id, status: { $in: ["pending", "uploading"] } },
       { $set: { status: "expired" } }
     ).catch(() => {});
     return null;
+  }
+
+  if (reqDoc.status === "uploading") {
+    await DiagnosticLogRequest.updateOne(
+      { id: reqDoc.id, status: "uploading", updated_at: { $lt: stuckUploadingCutoff } },
+      { $set: { status: "pending", failure_reason: null } }
+    ).catch(() => {});
   }
 
   return {
@@ -163,6 +176,6 @@ export async function findPendingDiagnosticRequest(
     include_hours: Number(reqDoc.include_hours ?? 24),
     include_prev_log: Boolean(reqDoc.include_prev_log),
     reason: reqDoc.reason || null,
-    requested_at: new Date(reqDoc.requested_at || Date.now()).toISOString(),
+    requested_at: new Date(reqDoc.requested_at || now).toISOString(),
   };
 }

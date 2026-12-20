@@ -2,15 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import License from "@/models/License";
 import LicenseSeat from "@/models/LicenseSeat";
+import DiagnosticLogRequest from "@/models/DiagnosticLogRequest";
 import { rateLimit, clientIp } from "@/lib/ai/rate-limit";
 import {
   TELEMETRY_CORS,
   findPendingDiagnosticRequest,
 } from "@/lib/diagnostics/pos-auth";
 
-// Cache active fleet size for 10 minutes per serverless instance so ping stays <15ms
+// Cache active fleet size for 10 min and active pending-pull signal for 5s so ping stays ultra-fast (<5ms)
 let cachedActiveSeatCount = 0;
 let cachedAtMs = 0;
+let cachedHasRecentPendingPull = false;
+let cachedPendingCheckedAtMs = 0;
 
 async function resolveAdaptivePingSeconds(): Promise<number> {
   const now = Date.now();
@@ -25,9 +28,24 @@ async function resolveAdaptivePingSeconds(): Promise<number> {
       // keep previous cached value
     }
   }
-  if (cachedActiveSeatCount < 100) return 60;  // <= 60s automatic log pull while fleet < 100 online
-  if (cachedActiveSeatCount < 300) return 180; // 3 min when 100..299 online
-  return 600;                                  // 10 min at 300..1000+ online (Hobby-safe)
+  if (now - cachedPendingCheckedAtMs > 5_000) {
+    try {
+      const pendingCutoff = new Date(now - 10 * 60 * 1000);
+      const exists = await DiagnosticLogRequest.exists({
+        status: "pending",
+        requested_at: { $gte: pendingCutoff },
+      });
+      cachedHasRecentPendingPull = Boolean(exists);
+      cachedPendingCheckedAtMs = now;
+    } catch {
+      // keep previous cached value
+    }
+  }
+  // Burst to fast 12s polling ONLY while Admin has actively queued a Pull Logs request in the last 10 min
+  if (cachedHasRecentPendingPull && cachedActiveSeatCount < 150) return 12;
+  if (cachedActiveSeatCount < 50) return 30;   // <= 30s automatic pull for small fleets
+  if (cachedActiveSeatCount < 150) return 60;  // 60s when 50..149 online
+  return 180;                                  // 3 min at 150+ online (Vercel-safe)
 }
 
 export async function OPTIONS() {
@@ -47,17 +65,17 @@ export async function POST(req: NextRequest) {
     }
 
     const ip = clientIp(req);
-    const devRl = rateLimit(`diag:ping:${machineId}`, 90, 60 * 60 * 1000);
+    const devRl = rateLimit(`diag:ping:${machineId}`, 300, 60 * 60 * 1000);
     if (!devRl.ok) {
       return NextResponse.json(
-        { ok: true, diagnostic_request: null, next_ping_sec: 180 },
+        { ok: true, diagnostic_request: null, next_ping_sec: 60 },
         { headers: TELEMETRY_CORS }
       );
     }
-    const ipRl = rateLimit(`diag:ping:ip:${ip}`, 360, 60 * 60 * 1000);
+    const ipRl = rateLimit(`diag:ping:ip:${ip}`, 1200, 60 * 60 * 1000);
     if (!ipRl.ok) {
       return NextResponse.json(
-        { ok: true, diagnostic_request: null, next_ping_sec: 180 },
+        { ok: true, diagnostic_request: null, next_ping_sec: 60 },
         { headers: TELEMETRY_CORS }
       );
     }

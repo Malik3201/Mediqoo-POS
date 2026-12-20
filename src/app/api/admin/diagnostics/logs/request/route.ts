@@ -36,19 +36,35 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Reuse an already-pending request created within the last 10 minutes to prevent duplicate pulls
+    // Reuse an already-pending request created within 10 minutes (refreshing its timestamp),
+    // and recover any request stranded in "uploading" for >90s back to "pending" immediately.
     const recentPending: any = await DiagnosticLogRequest.findOne({
       license_id: licenseId,
       machine_id: machineId,
       status: { $in: ["pending", "uploading"] },
       requested_at: { $gte: new Date(Date.now() - 10 * 60 * 1000) },
-    }).lean();
+    });
 
     if (recentPending) {
+      const updatedMs = recentPending.updated_at ? new Date(recentPending.updated_at).getTime() : 0;
+      const isStuckUploading =
+        recentPending.status === "uploading" && Date.now() - updatedMs > 90_000;
+      if (recentPending.status === "pending" || isStuckUploading) {
+        recentPending.status = "pending";
+        recentPending.failure_reason = null;
+        recentPending.requested_at = new Date();
+        await recentPending.save();
+        return NextResponse.json({
+          ok: true,
+          reused: true,
+          recovered: isStuckUploading,
+          request: recentPending.toJSON(),
+        });
+      }
       return NextResponse.json({
         ok: true,
         reused: true,
-        request: recentPending,
+        request: recentPending.toJSON(),
       });
     }
 
