@@ -12,8 +12,31 @@ export type IncidentCategory =
   | "sync_error"
   | "backup_error"
   | "storage_lock"
-  | "fbr_error";
+  | "fbr_error"
+  | "data_integrity";
 export type IncidentStatus = "open" | "acknowledged" | "resolved" | "ignored";
+
+export interface IncidentAiDiagnosis {
+  analyzed_at: Date;
+  source: "ai" | "rules";
+  model: string | null;
+  summary: string;
+  root_cause: string;
+  fix_mode: "system_action" | "development_fix" | "manual_check";
+  fix_label: string;
+  steps: string[];
+  suspected_area: string | null;
+  safe_action: "pull_logs" | "resolve" | "none";
+}
+
+export interface IncidentAlertEmailState {
+  sent: boolean;
+  sent_at: Date | null;
+  recipient: string | null;
+  error: string | null;
+  last_attempt_at: Date | null;
+  alert_count: number;
+}
 
 export interface IncidentBreadcrumb {
   ts: string;
@@ -48,6 +71,9 @@ export interface ITelemetryIncident extends Document {
   breadcrumbs: IncidentBreadcrumb[];
   exact_log_tail: string[];
   metadata: Record<string, any>;
+  risk_code?: string | null;
+  ai_diagnosis?: IncidentAiDiagnosis | null;
+  alert_email?: IncidentAlertEmailState | null;
   occurrence_count: number;
   first_seen_at: Date;
   last_seen_at: Date;
@@ -109,6 +135,7 @@ const TelemetryIncidentSchema = new Schema<ITelemetryIncident>(
         "backup_error",
         "storage_lock",
         "fbr_error",
+        "data_integrity",
       ],
       default: "unhandled_error",
       index: true,
@@ -122,6 +149,47 @@ const TelemetryIncidentSchema = new Schema<ITelemetryIncident>(
     breadcrumbs: { type: [BreadcrumbSchema], default: [] },
     exact_log_tail: { type: [String], default: [] },
     metadata: { type: Schema.Types.Mixed, default: {} },
+    risk_code: { type: String, default: null, index: true },
+    ai_diagnosis: {
+      type: new Schema(
+        {
+          analyzed_at: { type: Date, default: () => new Date() },
+          source: { type: String, enum: ["ai", "rules"], default: "rules" },
+          model: { type: String, default: null },
+          summary: { type: String, default: "" },
+          root_cause: { type: String, default: "" },
+          fix_mode: {
+            type: String,
+            enum: ["system_action", "development_fix", "manual_check"],
+            default: "manual_check",
+          },
+          fix_label: { type: String, default: "Review Logs" },
+          steps: { type: [String], default: [] },
+          suspected_area: { type: String, default: null },
+          safe_action: {
+            type: String,
+            enum: ["pull_logs", "resolve", "none"],
+            default: "pull_logs",
+          },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    alert_email: {
+      type: new Schema(
+        {
+          sent: { type: Boolean, default: false },
+          sent_at: { type: Date, default: null },
+          recipient: { type: String, default: null },
+          error: { type: String, default: null },
+          last_attempt_at: { type: Date, default: null },
+          alert_count: { type: Number, default: 0 },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     occurrence_count: { type: Number, default: 1 },
     first_seen_at: { type: Date, default: () => new Date() },
     last_seen_at: { type: Date, default: () => new Date() },

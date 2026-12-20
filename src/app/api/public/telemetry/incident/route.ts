@@ -10,7 +10,12 @@ import {
   authenticateTelemetryDevice,
   findPendingDiagnosticRequest,
 } from "@/lib/diagnostics/pos-auth";
-import { isBenignDiagnosticNoise, CRASH_INCIDENT_CATEGORIES } from "@/lib/diagnostics/intelligence";
+import {
+  isBenignDiagnosticNoise,
+  isGenuineCriticalIncident,
+  CRASH_INCIDENT_CATEGORIES,
+} from "@/lib/diagnostics/intelligence";
+import { processCriticalIncidentAlert } from "@/lib/diagnostics/critical-alerts";
 
 const ALLOWED_CATEGORIES = new Set<IncidentCategory>([
   "react_crash",
@@ -23,6 +28,7 @@ const ALLOWED_CATEGORIES = new Set<IncidentCategory>([
   "backup_error",
   "storage_lock",
   "fbr_error",
+  "data_integrity",
 ]);
 
 const ALLOWED_SEVERITIES = new Set<IncidentSeverity>(["critical", "error", "warning"]);
@@ -59,7 +65,10 @@ export async function POST(req: NextRequest) {
       : "unhandled_error";
     const severity: IncidentSeverity = ALLOWED_SEVERITIES.has(body.severity)
       ? body.severity
-      : category === "react_crash" || category === "electron_fatal" || category === "storage_lock"
+      : category === "react_crash" ||
+          category === "electron_fatal" ||
+          category === "storage_lock" ||
+          category === "data_integrity"
         ? "critical"
         : "error";
 
@@ -69,6 +78,16 @@ export async function POST(req: NextRequest) {
       body.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata)
         ? body.metadata
         : {};
+    const riskCode =
+      typeof metadata.risk_code === "string" && metadata.risk_code.trim()
+        ? metadata.risk_code.trim().slice(0, 64)
+        : category === "data_integrity"
+          ? "DATA_INTEGRITY_RISK"
+          : category === "storage_lock"
+            ? "STORAGE_CORRUPTION"
+            : category === "react_crash" || category === "electron_fatal"
+              ? "APP_CRASH"
+              : null;
 
     // Drop harmless Chromium preview-abort noise (e.g. did-fail-load -3 / about:srcdoc) server-side
     // so older POS clients never trigger false Critical crash alarms.
@@ -85,7 +104,20 @@ export async function POST(req: NextRequest) {
 
     // Downgrade printer-not-configured setup warnings cleanly so they never show as Critical crashes.
     const isConfigWarning = /receipt printer is not configured|printer is not configured/i.test(errorMessage);
-    const effectiveSeverity: IncidentSeverity = isConfigWarning ? "warning" : severity;
+    const rawEffectiveSeverity: IncidentSeverity = isConfigWarning ? "warning" : severity;
+    const isTrulyCritical = isGenuineCriticalIncident({
+      severity: rawEffectiveSeverity,
+      category,
+      error_name: errorName,
+      error_message: errorMessage,
+      risk_code: riskCode,
+      metadata,
+    });
+    const effectiveSeverity: IncidentSeverity = isConfigWarning
+      ? "warning"
+      : rawEffectiveSeverity === "critical" && !isTrulyCritical
+        ? "error"
+        : rawEffectiveSeverity;
     const appVersion = String(body.app_version || "unknown").slice(0, 40);
     const route = body.route ? String(body.route).slice(0, 160) : null;
     const stackTrace = body.stack_trace ? String(body.stack_trace).slice(0, 12000) : null;
@@ -132,10 +164,12 @@ export async function POST(req: NextRequest) {
 
     let savedId: string;
     let deduped = false;
+    let reopenedFromResolved = false;
 
     if (existing) {
       deduped = true;
       savedId = existing.id;
+      reopenedFromResolved = existing.status === "resolved";
       await TelemetryIncident.updateOne(
         { dedup_key: dedupKey },
         {
@@ -144,6 +178,7 @@ export async function POST(req: NextRequest) {
             last_seen_at: now,
             severity: effectiveSeverity,
             error_message: errorMessage,
+            risk_code: riskCode || existing.risk_code || null,
             stack_trace: stackTrace || existing.stack_trace,
             component_stack: componentStack || existing.component_stack,
             breadcrumbs: breadcrumbs.length > 0 ? breadcrumbs : existing.breadcrumbs,
@@ -173,6 +208,7 @@ export async function POST(req: NextRequest) {
         app_version: appVersion,
         severity: effectiveSeverity,
         category,
+        risk_code: riskCode,
         route,
         error_name: errorName,
         error_message: errorMessage,
@@ -190,18 +226,25 @@ export async function POST(req: NextRequest) {
       savedId = created.id;
     }
 
-    // Immediately bump crash counter on TerminalHealth ONLY for real critical crash incidents
-    const isRealCrash =
-      effectiveSeverity === "critical" &&
-      (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(category);
-    if (isRealCrash) {
+    // Immediately mark TerminalHealth Critical + run AI Diagnosis + SMTP email alert + auto log pull
+    // STRICTLY for genuine critical issues (crashes, corruption, overwrites, sync conflicts, disk full).
+    if (isTrulyCritical) {
+      const isRealCrash = (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(category);
       await TerminalHealth.updateOne(
         { license_id: identity.license.id, machine_id: identity.seat.machine_id },
         {
-          $inc: { "performance.crash_count_24h": 1 },
+          ...(isRealCrash ? { $inc: { "performance.crash_count_24h": 1 } } : {}),
           $set: { risk_level: "critical" },
         }
       ).catch(() => {});
+
+      await processCriticalIncidentAlert({
+        incidentId: savedId,
+        isNewIncident: !deduped,
+        reopenedFromResolved,
+      }).catch((e) => {
+        console.error("[telemetry/incident] critical alert pipeline error:", e?.message || e);
+      });
     }
 
     const diagnosticRequest = await findPendingDiagnosticRequest(

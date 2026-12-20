@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import LicenseSeat from "@/models/LicenseSeat";
 import TelemetryIncident from "@/models/TelemetryIncident";
@@ -13,6 +14,7 @@ import {
   isNewerSemver,
   CRASH_INCIDENT_CATEGORIES,
 } from "@/lib/diagnostics/intelligence";
+import { processCriticalIncidentAlert } from "@/lib/diagnostics/critical-alerts";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: TELEMETRY_CORS });
@@ -254,6 +256,87 @@ export async function POST(req: NextRequest) {
         }
       ).catch(() => {}),
     ]);
+
+    // Auto-create & email critical heartbeat findings (BACKUP_QUARANTINED, STORAGE_LOCKED, SYNC_CONFLICT, CLOCK_TAMPER_SEVERE)
+    const criticalFindings = evaluation.active_findings.filter(
+      (f) =>
+        f.severity === "critical" &&
+        ["BACKUP_QUARANTINED", "STORAGE_LOCKED", "SYNC_CONFLICT", "CLOCK_TAMPER_SEVERE"].includes(f.code)
+    );
+    for (const f of criticalFindings.slice(0, 2)) {
+      try {
+        const cat =
+          f.code === "BACKUP_QUARANTINED"
+            ? "backup_error"
+            : f.code === "SYNC_CONFLICT"
+              ? "sync_error"
+              : f.code === "CLOCK_TAMPER_SEVERE"
+                ? "data_integrity"
+                : "storage_lock";
+        const dedupKey = crypto
+          .createHash("sha256")
+          .update(`${identity.license.id}|${identity.seat.machine_id}|hb|${f.code}`)
+          .digest("hex");
+        const existingInc: any = await TelemetryIncident.findOne({ dedup_key: dedupKey }).lean();
+        let incId: string;
+        let isNew = false;
+        let reopened = false;
+        if (existingInc) {
+          incId = existingInc.id;
+          reopened = existingInc.status === "resolved";
+          await TelemetryIncident.updateOne(
+            { dedup_key: dedupKey },
+            {
+              $inc: { occurrence_count: 1 },
+              $set: {
+                last_seen_at: now,
+                severity: "critical",
+                error_message: f.detail,
+                ...(reopened ? { status: "open", resolved_at: null } : {}),
+              },
+            }
+          );
+        } else {
+          isNew = true;
+          const created = await TelemetryIncident.create({
+            dedup_key: dedupKey,
+            client_id: identity.client_id,
+            client_name: identity.client_name,
+            project_id: identity.project_id,
+            pharmacy_name: identity.pharmacy_name,
+            license_id: identity.license.id,
+            license_key: identity.license.license_key,
+            seat_id: identity.seat.id,
+            machine_id: identity.seat.machine_id,
+            terminal_number: identity.seat.terminal_number,
+            role: identity.seat.role,
+            hostname,
+            platform,
+            app_version: appVersion,
+            severity: "critical",
+            category: cat,
+            risk_code: f.code,
+            route: "heartbeat",
+            error_name: f.title,
+            error_message: f.detail,
+            fingerprint: `hb_${f.code}`,
+            occurrence_count: 1,
+            first_seen_at: now,
+            last_seen_at: now,
+            status: "open",
+            metadata: { source: "heartbeat", risk_code: f.code },
+          });
+          incId = created.id;
+        }
+        await processCriticalIncidentAlert({
+          incidentId: incId,
+          isNewIncident: isNew,
+          reopenedFromResolved: reopened,
+        }).catch(() => {});
+      } catch {
+        // non-fatal
+      }
+    }
 
     return NextResponse.json(
       {

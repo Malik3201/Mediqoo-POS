@@ -970,4 +970,226 @@ export async function sendStorefrontOrderInvoiceEmail(params: {
   return { sent: true, recipient };
 }
 
+/**
+ * Send Critical Fleet Diagnostics Alert Email to Admin with full pharmacy metadata,
+ * exact error/stack/log tail, and AI Root-Cause Diagnosis + Fix Plan.
+ */
+export async function sendCriticalDiagnosticsAlertEmail(params: {
+  to: string;
+  pharmacyName: string;
+  clientName?: string | null;
+  clientPhone?: string | null;
+  licenseKey: string;
+  seatLabel: string;
+  hostname?: string | null;
+  appVersion: string;
+  route?: string | null;
+  category: string;
+  riskCode?: string | null;
+  severity: string;
+  errorName: string;
+  errorMessage: string;
+  occurrenceCount: number;
+  timestamp: Date | string;
+  stackTrace?: string | null;
+  exactLogTail?: string[] | null;
+  aiDiagnosis?: {
+    source?: string;
+    model?: string | null;
+    summary?: string;
+    root_cause?: string;
+    fix_mode?: string;
+    fix_label?: string;
+    steps?: string[];
+    suspected_area?: string | null;
+  } | null;
+  logPullQueued?: boolean;
+  isTest?: boolean;
+}): Promise<{ sent: boolean; error?: string }> {
+  const recipient = String(params.to || ADMIN_EMAIL).trim();
+  if (!recipient || !recipient.includes("@")) {
+    return { sent: false, error: "Invalid recipient email" };
+  }
+
+  const tsDate = params.timestamp instanceof Date ? params.timestamp : new Date(params.timestamp || Date.now());
+  const pktTime = (() => {
+    try {
+      return tsDate.toLocaleString("en-GB", {
+        timeZone: "Asia/Karachi",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return tsDate.toISOString();
+    }
+  })();
+
+  const appBase = (process.env.NEXT_PUBLIC_APP_URL || "https://mediqoo.vercel.app").replace(/\/+$/, "");
+  const diagnosticsUrl = `${appBase}/infrastructure/fleet-diagnostics`;
+
+  const riskBadge = params.riskCode ? params.riskCode.replace(/_/g, " ") : params.category.replace(/_/g, " ");
+  const subjectPrefix = params.isTest ? "[TEST ALERT] " : "";
+  const subject = `${subjectPrefix}🚨 CRITICAL: ${params.pharmacyName} (${params.seatLabel}) — ${params.errorName}`;
+
+  const ai = params.aiDiagnosis;
+  const fixModeColor =
+    ai?.fix_mode === "development_fix"
+      ? { bg: "#FEF2F2", border: "#DC2626", text: "#991B1B", label: "DEV FIX REQUIRED" }
+      : ai?.fix_mode === "system_action"
+        ? { bg: "#EFF6FF", border: "#2563EB", text: "#1E40AF", label: "SYSTEM FIXABLE" }
+        : { bg: "#FFFBEB", border: "#D97706", text: "#92400E", label: "MANUAL CHECK" };
+
+  const stepsHtml =
+    ai?.steps && ai.steps.length > 0
+      ? `<ol style="margin:8px 0 0;padding-left:20px;color:#1E293B;font-size:13.5px;line-height:1.55;">
+          ${ai.steps.map((s) => `<li style="margin-bottom:5px;">${escapeEmailHtml(s)}</li>`).join("")}
+        </ol>`
+      : "";
+
+  const aiBoxHtml = ai
+    ? `
+      <div style="margin:20px 0;border:1px solid ${fixModeColor.border};border-left:5px solid ${fixModeColor.border};background:${fixModeColor.bg};border-radius:8px;padding:16px 18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${fixModeColor.text};">
+            ${params.aiDiagnosis?.source === "ai" ? "✨ AI DIAGNOSIS" : "🧠 SMART RULE DIAGNOSIS"} · ${fixModeColor.label}
+          </span>
+          ${ai.model ? `<span style="font-size:11px;color:#64748B;font-family:monospace;">${escapeEmailHtml(ai.model)}</span>` : ""}
+        </div>
+        <div style="font-size:15px;font-weight:700;color:#0F172A;margin-bottom:6px;">
+          ${escapeEmailHtml(ai.summary || ai.fix_label || "Recommended Action")}
+        </div>
+        <p style="margin:0 0 8px;font-size:13.5px;color:#334155;line-height:1.55;">
+          ${escapeEmailHtml(ai.root_cause || "")}
+        </p>
+        ${ai.suspected_area ? `<div style="font-size:12px;color:#475569;margin-bottom:6px;"><strong>Suspected Area:</strong> <code style="background:#FFFFFF;padding:1px 6px;border-radius:4px;border:1px solid #E2E8F0;">${escapeEmailHtml(ai.suspected_area)}</code></div>` : ""}
+        ${stepsHtml}
+      </div>
+    `
+    : "";
+
+  const stackSnippet = params.stackTrace
+    ? escapeEmailHtml(params.stackTrace.slice(0, 2200))
+    : "";
+  const logLines = Array.isArray(params.exactLogTail)
+    ? params.exactLogTail.slice(-25).map((l) => escapeEmailHtml(String(l).slice(0, 400))).join("\n")
+    : "";
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px 12px;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#1E293B;">
+  <div style="max-width:680px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 12px 32px rgba(15,23,42,0.08);">
+    <div style="background:#0F172A;padding:20px 26px;border-top:5px solid #DC2626;">
+      <table style="width:100%;border-collapse:collapse;">
+        <tr>
+          <td>
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#F87171;">
+              ${params.isTest ? "TEST NOTIFICATION · " : ""}AivraSol Fleet Diagnostics · CRITICAL ALERT
+            </div>
+            <div style="font-size:21px;font-weight:800;color:#FFFFFF;margin-top:4px;line-height:1.25;">
+              ${escapeEmailHtml(params.pharmacyName)}
+            </div>
+            <div style="font-size:12.5px;color:#CBD5E1;margin-top:4px;">
+              ${escapeEmailHtml(params.seatLabel)}${params.hostname ? ` · ${escapeEmailHtml(params.hostname)}` : ""} · v${escapeEmailHtml(params.appVersion)}
+            </div>
+          </td>
+          <td style="text-align:right;vertical-align:top;">
+            <span style="display:inline-block;background:#DC2626;color:#FFFFFF;font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;padding:5px 12px;border-radius:999px;">
+              ${escapeEmailHtml(riskBadge)}
+            </span>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <div style="padding:24px 26px;">
+      <table style="width:100%;border-collapse:collapse;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;font-size:13px;margin-bottom:18px;">
+        <tr>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;width:34%;"><strong>Pharmacy</strong></td>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0F172A;"><strong>${escapeEmailHtml(params.pharmacyName)}</strong></td>
+        </tr>
+        <tr>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;"><strong>Client / Contact</strong></td>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0F172A;">${escapeEmailHtml(params.clientName || "—")}${params.clientPhone ? ` · <span style="font-family:monospace;">${escapeEmailHtml(params.clientPhone)}</span>` : ""}</td>
+        </tr>
+        <tr>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;"><strong>License Key</strong></td>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;font-family:monospace;color:#0F172A;">${escapeEmailHtml(params.licenseKey)}</td>
+        </tr>
+        <tr>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;"><strong>Terminal / Route</strong></td>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0F172A;">${escapeEmailHtml(params.seatLabel)} · Screen: <code>${escapeEmailHtml(params.route || "unknown")}</code></td>
+        </tr>
+        <tr>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;"><strong>Detected Time</strong></td>
+          <td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0F172A;">${escapeEmailHtml(pktTime)} PKT <span style="color:#64748B;font-size:11px;">(${escapeEmailHtml(tsDate.toISOString())})</span></td>
+        </tr>
+        <tr>
+          <td style="padding:9px 12px;color:#64748B;"><strong>Occurrences / Full Logs</strong></td>
+          <td style="padding:9px 12px;color:#0F172A;">${params.occurrenceCount}× ${params.logPullQueued ? " · <span style=\"color:#15803D;font-weight:700;\">Auto log pull queued ✓</span>" : ""}</td>
+        </tr>
+      </table>
+
+      <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:13px 16px;margin-bottom:18px;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#B91C1C;letter-spacing:0.05em;margin-bottom:4px;">Exact Error Message</div>
+        <div style="font-family:Consolas,Monaco,monospace;font-size:12.5px;color:#7F1D1D;word-break:break-word;line-height:1.5;">
+          <strong>${escapeEmailHtml(params.errorName)}:</strong> ${escapeEmailHtml(params.errorMessage)}
+        </div>
+      </div>
+
+      ${aiBoxHtml}
+
+      ${stackSnippet ? `
+        <div style="margin-top:18px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;letter-spacing:0.05em;margin-bottom:6px;">Stack Trace</div>
+          <pre style="margin:0;background:#0F172A;color:#E2E8F0;padding:12px 14px;border-radius:8px;font-family:Consolas,Monaco,monospace;font-size:11px;line-height:1.45;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">${stackSnippet}</pre>
+        </div>
+      ` : ""}
+
+      ${logLines ? `
+        <div style="margin-top:18px;">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#475569;letter-spacing:0.05em;margin-bottom:6px;">Exact Recent main.log Lines</div>
+          <pre style="margin:0;background:#09090B;color:#86EFAC;padding:12px 14px;border-radius:8px;font-family:Consolas,Monaco,monospace;font-size:10.5px;line-height:1.45;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">${logLines}</pre>
+        </div>
+      ` : ""}
+
+      <div style="text-align:center;margin:26px 0 6px;">
+        <a href="${escapeEmailHtml(diagnosticsUrl)}" style="display:inline-block;background:#D8643D;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 28px;border-radius:8px;">
+          Open Fleet Diagnostics &amp; Full Logs →
+        </a>
+      </div>
+    </div>
+
+    <div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:14px 26px;text-align:center;font-size:11.5px;color:#64748B;">
+      AivraSol POS Automated Reliability Monitor · Only genuine critical incidents trigger this email (cooldown protected).
+    </div>
+  </div>
+</body>
+</html>`;
+
+  try {
+    const transporter = getTransporter();
+    await transporter.sendMail({
+      from: {
+        name: "AivraSol Critical Monitor",
+        address: FROM_EMAIL,
+      },
+      to: recipient,
+      subject,
+      html,
+    });
+    return { sent: true };
+  } catch (err: any) {
+    const errMsg = String(err?.message || err || "SMTP send failed").slice(0, 240);
+    console.error("[email/critical-alert] Failed to send:", errMsg);
+    return { sent: false, error: errMsg };
+  }
+}
+
+
 

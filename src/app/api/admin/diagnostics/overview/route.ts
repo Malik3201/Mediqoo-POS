@@ -12,6 +12,7 @@ import {
   classifyVersionMismatchSeverity,
   isAndroidAppVersion,
   isBenignDiagnosticNoise,
+  isGenuineCriticalIncident,
   CRASH_INCIDENT_CATEGORIES,
 } from "@/lib/diagnostics/intelligence";
 
@@ -83,9 +84,7 @@ export async function GET(req: NextRequest) {
       if (inc.status !== "open" && inc.status !== "acknowledged") continue;
       if (isBenignDiagnosticNoise(inc.error_name, inc.error_message, inc.metadata)) continue;
       const key = `${inc.license_id}::${inc.machine_id}`;
-      const isRealCritical =
-        inc.severity === "critical" ||
-        (inc.severity === "error" && (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(inc.category));
+      const isRealCritical = isGenuineCriticalIncident(inc);
       if (isRealCritical) {
         openCriticalBySeat.set(key, (openCriticalBySeat.get(key) || 0) + 1);
       } else {
@@ -127,6 +126,12 @@ export async function GET(req: NextRequest) {
             (f: HealthFinding) =>
               f.code !== "VERSION_MISMATCH" &&
               !(f.code === "RECENT_CRASHES" && openCriticalCount === 0)
+          ).map((f: HealthFinding) =>
+            f.code === "BACKUP_ERROR" && !/quarantin|corrupt|decrypt|enospc|disk full|drop/i.test(f.detail || "")
+              ? { ...f, severity: "warning" as const }
+              : f.code === "FBR_REJECTED" && !/\b([5-9]|\d{2,})\s+(live\s+)?fbr/i.test(f.title || "")
+                ? { ...f, severity: "warning" as const }
+                : f
           )
         : [];
 
@@ -134,11 +139,7 @@ export async function GET(req: NextRequest) {
       if (isActiveRecently && trackVersions && trackVersions.size > 1) {
         const otherVersions = Array.from(trackVersions).filter((v) => v !== appVersion);
         if (otherVersions.length > 0) {
-          const severity = otherVersions.some(
-            (ov) => classifyVersionMismatchSeverity(appVersion, ov) === "critical"
-          )
-            ? "critical"
-            : "warning";
+          const severity = classifyVersionMismatchSeverity(appVersion, otherVersions[0]);
           findings.push({
             code: "VERSION_MISMATCH",
             severity,
@@ -255,10 +256,10 @@ export async function GET(req: NextRequest) {
         (i.status === "open" || i.status === "acknowledged") &&
         !isBenignDiagnosticNoise(i.error_name, i.error_message, i.metadata)
     );
-    const crashes24h = openIncidents.filter(
+      const crashes24h = openIncidents.filter(
       (i) =>
         new Date(i.last_seen_at) >= since24h &&
-        (i.severity === "critical" || i.severity === "error") &&
+        isGenuineCriticalIncident(i) &&
         (CRASH_INCIDENT_CATEGORIES as readonly string[]).includes(i.category)
     );
 

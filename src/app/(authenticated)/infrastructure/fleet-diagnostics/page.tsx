@@ -24,6 +24,9 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  Mail,
+  Settings2,
+  Sparkles,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -122,6 +125,26 @@ interface IncidentRow {
   breadcrumbs: Array<{ ts: string; type: string; message: string }>;
   exact_log_tail: string[];
   metadata: Record<string, any>;
+  risk_code?: string | null;
+  ai_diagnosis?: {
+    analyzed_at: string;
+    source: "ai" | "rules";
+    model: string | null;
+    summary: string;
+    root_cause: string;
+    fix_mode: "system_action" | "development_fix" | "manual_check";
+    fix_label: string;
+    steps: string[];
+    suspected_area: string | null;
+    safe_action: "pull_logs" | "resolve" | "none";
+  } | null;
+  alert_email?: {
+    sent: boolean;
+    sent_at: string | null;
+    recipient: string | null;
+    error: string | null;
+    alert_count: number;
+  } | null;
   occurrence_count: number;
   first_seen_at: string;
   last_seen_at: string;
@@ -222,6 +245,18 @@ export default function FleetDiagnosticsPage() {
   const [incidentStatusFilter, setIncidentStatusFilter] = useState<"active" | "resolved" | "all">("active");
   const [expandedIncidentId, setExpandedIncidentId] = useState<string | null>(null);
   const [busyPullKey, setBusyPullKey] = useState<string | null>(null);
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+
+  // Critical Alert & AI Settings dialog
+  const [alertSettingsOpen, setAlertSettingsOpen] = useState(false);
+  const [alertSettingsLoading, setAlertSettingsLoading] = useState(false);
+  const [alertSettingsSaving, setAlertSettingsSaving] = useState(false);
+  const [testEmailSending, setTestEmailSending] = useState(false);
+  const [smtpConfigured, setSmtpConfigured] = useState<boolean>(true);
+  const [alertEmailEnabled, setAlertEmailEnabled] = useState(true);
+  const [alertRecipientEmail, setAlertRecipientEmail] = useState("");
+  const [alertCooldownMin, setAlertCooldownMin] = useState(60);
+  const [alertAiEnabled, setAlertAiEnabled] = useState(true);
 
   // Pull logs options modal
   const [pullModalTarget, setPullModalTarget] = useState<{
@@ -327,6 +362,92 @@ export default function FleetDiagnosticsPage() {
       await loadOverview(true);
     } catch (e: any) {
       toast.error(e?.message || "Failed to update incident");
+    }
+  };
+
+  const analyzeIncidentWithAi = async (id: string) => {
+    setAnalyzingId(id);
+    setExpandedIncidentId(id);
+    try {
+      const res = await fetch(`/api/admin/diagnostics/incidents/${id}/analyze`, {
+        method: "POST",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "AI diagnosis failed");
+      toast.success(
+        json.ai_diagnosis?.source === "ai"
+          ? `AI diagnosis ready (${json.ai_diagnosis.model})`
+          : "Smart rule diagnosis ready (AI key fallback)"
+      );
+      await loadOverview(true);
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to analyze incident");
+    } finally {
+      setAnalyzingId(null);
+    }
+  };
+
+  const openAlertSettings = async () => {
+    setAlertSettingsOpen(true);
+    setAlertSettingsLoading(true);
+    try {
+      const res = await fetch("/api/admin/diagnostics/settings", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Failed to load alert settings");
+      setSmtpConfigured(Boolean(json.smtp_configured));
+      setAlertEmailEnabled(Boolean(json.settings?.email_enabled));
+      setAlertRecipientEmail(String(json.settings?.recipient_email || ""));
+      setAlertCooldownMin(Number(json.settings?.cooldown_minutes || 60));
+      setAlertAiEnabled(Boolean(json.settings?.ai_analysis_enabled));
+    } catch (e: any) {
+      toast.error(e?.message || "Could not load alert settings");
+    } finally {
+      setAlertSettingsLoading(false);
+    }
+  };
+
+  const saveAlertSettings = async () => {
+    setAlertSettingsSaving(true);
+    try {
+      const res = await fetch("/api/admin/diagnostics/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email_enabled: alertEmailEnabled,
+          recipient_email: alertRecipientEmail.trim(),
+          cooldown_minutes: alertCooldownMin,
+          ai_analysis_enabled: alertAiEnabled,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Failed to save settings");
+      setAlertRecipientEmail(json.settings.recipient_email);
+      setAlertCooldownMin(json.settings.cooldown_minutes);
+      toast.success("Critical alert & AI settings saved");
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to save settings");
+    } finally {
+      setAlertSettingsSaving(false);
+    }
+  };
+
+  const sendTestAlertEmail = async () => {
+    setTestEmailSending(true);
+    try {
+      const res = await fetch("/api/admin/diagnostics/settings/test-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipient_email: alertRecipientEmail.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Test email failed");
+      toast.success(
+        `Test alert email sent to ${json.sent_to} (${json.ai_source === "ai" ? "AI diagnosis" : "rules fallback"})`
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "SMTP test failed");
+    } finally {
+      setTestEmailSending(false);
     }
   };
 
@@ -462,6 +583,14 @@ export default function FleetDiagnosticsPage() {
               className="pl-8 h-9"
             />
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void openAlertSettings()}
+          >
+            <Settings2 className="h-4 w-4 mr-1.5" />
+            Alert &amp; AI Settings
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -830,6 +959,35 @@ export default function FleetDiagnosticsPage() {
                             <Badge variant="outline" className="font-mono text-[11px]">
                               ×{inc.occurrence_count}
                             </Badge>
+                            {inc.risk_code && (
+                              <Badge variant="outline" className="font-mono text-[10px] bg-slate-100 text-slate-800 border-slate-300">
+                                {inc.risk_code}
+                              </Badge>
+                            )}
+                            {inc.alert_email?.sent && (
+                              <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200 gap-1">
+                                <Mail className="h-3 w-3" /> Email Sent
+                              </Badge>
+                            )}
+                            {inc.ai_diagnosis && (
+                              <Badge
+                                variant="outline"
+                                className={
+                                  inc.ai_diagnosis.fix_mode === "development_fix"
+                                    ? "text-[10px] bg-red-50 text-red-700 border-red-200"
+                                    : inc.ai_diagnosis.fix_mode === "system_action"
+                                      ? "text-[10px] bg-blue-50 text-blue-700 border-blue-200"
+                                      : "text-[10px] bg-amber-50 text-amber-800 border-amber-200"
+                                }
+                              >
+                                <Sparkles className="h-3 w-3 mr-1" />
+                                {inc.ai_diagnosis.fix_mode === "development_fix"
+                                  ? "DEV FIX"
+                                  : inc.ai_diagnosis.fix_mode === "system_action"
+                                    ? "SYSTEM FIX"
+                                    : "CHECK"}
+                              </Badge>
+                            )}
                             <span className="text-xs text-muted-foreground flex items-center gap-1">
                               <Clock className="h-3 w-3" /> {fmtRelative(inc.last_seen_at)}
                             </span>
@@ -841,6 +999,16 @@ export default function FleetDiagnosticsPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-orange-300 text-orange-700 hover:bg-orange-50"
+                            disabled={analyzingId === inc.id}
+                            onClick={() => void analyzeIncidentWithAi(inc.id)}
+                          >
+                            <Sparkles className={`h-3.5 w-3.5 mr-1 ${analyzingId === inc.id ? "animate-spin" : ""}`} />
+                            {analyzingId === inc.id ? "Analyzing..." : inc.ai_diagnosis ? "Re-analyze" : "AI Diagnose"}
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
@@ -899,6 +1067,87 @@ export default function FleetDiagnosticsPage() {
 
                     {expanded && (
                       <CardContent className="pt-0 px-4 pb-4 space-y-3 border-t bg-muted/20">
+                        {/* AI Diagnosis & Fix Plan */}
+                        {inc.ai_diagnosis && (
+                          <div
+                            className={`mt-3 rounded-lg border p-3.5 space-y-2 text-xs ${
+                              inc.ai_diagnosis.fix_mode === "development_fix"
+                                ? "bg-red-50/70 border-red-200"
+                                : inc.ai_diagnosis.fix_mode === "system_action"
+                                  ? "bg-blue-50/70 border-blue-200"
+                                  : "bg-amber-50/70 border-amber-200"
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 font-semibold text-foreground">
+                                <Sparkles className="h-4 w-4 text-orange-600" />
+                                <span>
+                                  {inc.ai_diagnosis.source === "ai" ? "AI Diagnosis" : "Smart Rule Diagnosis"}:{" "}
+                                  {inc.ai_diagnosis.summary}
+                                </span>
+                              </div>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  inc.ai_diagnosis.fix_mode === "development_fix"
+                                    ? "bg-red-100 text-red-800 border-red-300"
+                                    : inc.ai_diagnosis.fix_mode === "system_action"
+                                      ? "bg-blue-100 text-blue-800 border-blue-300"
+                                      : "bg-amber-100 text-amber-800 border-amber-300"
+                                }
+                              >
+                                {inc.ai_diagnosis.fix_mode === "development_fix"
+                                  ? "Development Fix Required"
+                                  : inc.ai_diagnosis.fix_mode === "system_action"
+                                    ? "System Fixable"
+                                    : "Manual Review"}
+                              </Badge>
+                            </div>
+                            <p className="text-foreground leading-relaxed">{inc.ai_diagnosis.root_cause}</p>
+                            {inc.ai_diagnosis.suspected_area && (
+                              <div className="text-[11px] text-muted-foreground">
+                                Suspected Area:{" "}
+                                <code className="bg-background border rounded px-1.5 py-0.5 text-foreground">
+                                  {inc.ai_diagnosis.suspected_area}
+                                </code>
+                                {inc.ai_diagnosis.model && (
+                                  <span className="ml-2 font-mono">· {inc.ai_diagnosis.model}</span>
+                                )}
+                              </div>
+                            )}
+                            {inc.ai_diagnosis.steps?.length > 0 && (
+                              <ol className="list-decimal pl-5 space-y-1 text-foreground">
+                                {inc.ai_diagnosis.steps.map((step, i) => (
+                                  <li key={i}>{step}</li>
+                                ))}
+                              </ol>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                              {inc.ai_diagnosis.safe_action === "pull_logs" && (
+                                <Button
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  onClick={() =>
+                                    void requestRemoteLogs({
+                                      license_id: inc.license_id,
+                                      machine_id: inc.machine_id,
+                                      pharmacy_name: inc.pharmacy_name || inc.license_key,
+                                      seat_label: seatLabel,
+                                    })
+                                  }
+                                >
+                                  <Terminal className="h-3.5 w-3.5 mr-1" />
+                                  {inc.ai_diagnosis.fix_label || "Pull Full Logs"}
+                                </Button>
+                              )}
+                              {inc.alert_email?.sent_at && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  Alert emailed to {inc.alert_email.recipient} ({fmtRelative(inc.alert_email.sent_at)})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
                         <div className="grid gap-3 md:grid-cols-2 pt-3">
                           {/* Exact Stack Trace */}
                           <div className="space-y-1">
@@ -1415,6 +1664,105 @@ export default function FleetDiagnosticsPage() {
               )}
             </div>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Critical Alert & AI Settings Dialog */}
+      <Dialog open={alertSettingsOpen} onOpenChange={setAlertSettingsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Mail className="h-5 w-5 text-orange-600" />
+              Critical Alerts &amp; AI Settings
+            </DialogTitle>
+            <DialogDescription>
+              Email fires ONLY on genuine critical risks (crashes, corruption, record overwrite drops, duplicate invoices, sync conflicts, quarantined backups, disk full).
+            </DialogDescription>
+          </DialogHeader>
+          {alertSettingsLoading ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">Loading settings...</div>
+          ) : (
+            <div className="space-y-4 text-sm">
+              {!smtpConfigured && (
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  SMTP_USER / SMTP_PASS env variables not detected in this environment.
+                </div>
+              )}
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="font-medium">SMTP Critical Email Alerts</div>
+                  <div className="text-xs text-muted-foreground">Send instant email with pharmacy name, exact logs &amp; fix plan</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={alertEmailEnabled}
+                  onChange={(e) => setAlertEmailEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-orange-600"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-muted-foreground">Admin Recipient Email</span>
+                <Input
+                  type="email"
+                  value={alertRecipientEmail}
+                  onChange={(e) => setAlertRecipientEmail(e.target.value)}
+                  placeholder="admin@aivrasol.com"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-muted-foreground">Email Cooldown per Incident (minutes)</span>
+                <Input
+                  type="number"
+                  min={5}
+                  max={1440}
+                  value={alertCooldownMin}
+                  onChange={(e) => setAlertCooldownMin(Math.max(5, Math.min(1440, Number(e.target.value) || 60)))}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <div>
+                  <div className="font-medium">Instant AI Root-Cause Advisor</div>
+                  <div className="text-xs text-muted-foreground">Uses live AI key pool with smart deterministic fallback</div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={alertAiEnabled}
+                  onChange={(e) => setAlertAiEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-orange-600"
+                />
+              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={testEmailSending || !alertRecipientEmail.trim()}
+                  onClick={() => void sendTestAlertEmail()}
+                >
+                  <Mail className="h-3.5 w-3.5 mr-1.5" />
+                  {testEmailSending ? "Sending Test..." : "Send Test Alert"}
+                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setAlertSettingsOpen(false)}
+                  >
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={alertSettingsSaving}
+                    onClick={() => void saveAlertSettings()}
+                  >
+                    {alertSettingsSaving ? "Saving..." : "Save Settings"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

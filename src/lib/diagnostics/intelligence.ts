@@ -101,17 +101,60 @@ export function isNewerSemver(newer: string | null | undefined, older: string | 
 
 export const CRASH_INCIDENT_CATEGORIES = ["react_crash", "electron_fatal", "unhandled_error"] as const;
 
-export function classifyVersionMismatchSeverity(
-  versionA: string,
-  versionB: string
-): "critical" | "warning" {
-  const a = parseSemverTuple(versionA);
-  const b = parseSemverTuple(versionB);
-  if (!a || !b) return "warning";
-  // Major or minor drift (or >= 3 patches apart) is critical; 1-2 patch rollout lag is warning
-  if (a[0] !== b[0] || a[1] !== b[1] || Math.abs(a[2] - b[2]) >= 3) {
-    return "critical";
+const GENUINE_CRITICAL_TEXT_RE =
+  /(corrupt|decrypt|safe mode|wal|quarantin|enospc|disk full|no space left|overwrite|record drop|dropped sharply|duplicate invoice|duplicate live invoice|batch.*drift|batches\.qty|schema.*reject|atomic.*fail|write fail|invariant|data loss|renderprocessgone|uncaughtexception|unhandledrejection|typeerror|referenceerror)/i;
+
+/**
+ * Single source of truth determining whether a telemetry incident is genuinely CRITICAL
+ * (worthy of turning a terminal red CRITICAL and sending an Admin SMTP email alert).
+ * Benign aborts, missing printer setup, slow UI dialogs, and single transient warnings
+ * return FALSE here.
+ */
+export function isGenuineCriticalIncident(input: {
+  severity?: string | null;
+  category?: string | null;
+  error_name?: string | null;
+  error_message?: string | null;
+  risk_code?: string | null;
+  metadata?: Record<string, any> | null;
+}): boolean {
+  if (isBenignDiagnosticNoise(input.error_name, input.error_message, input.metadata)) {
+    return false;
   }
+  const msg = `${input.error_name || ""} ${input.error_message || ""}`;
+  if (/receipt printer is not configured|printer is not configured|slowcheckout|slowprintspooler/i.test(msg)) {
+    return false;
+  }
+
+  const cat = String(input.category || "");
+  const sev = String(input.severity || "");
+  if (sev === "warning") return false;
+
+  if (cat === "data_integrity" || cat === "storage_lock") return true;
+  if (cat === "react_crash" || cat === "electron_fatal") return true;
+  if (cat === "unhandled_error" && sev === "critical") return true;
+  if (cat === "backup_error" && /quarantin|corrupt|decrypt|enospc|disk full|record drop/i.test(msg)) {
+    return true;
+  }
+  if (
+    cat === "sync_error" &&
+    (Number(input.metadata?.quarantinedCount || 0) > 0 ||
+      Number(input.metadata?.reviewCount || 0) > 0 ||
+      /quarantin|conflict|diverg|collision|overwrite|corrupt|schema.*reject|atomic.*fail/i.test(msg))
+  ) {
+    return true;
+  }
+  if (input.risk_code && sev === "critical") return true;
+  if (sev === "critical" && GENUINE_CRITICAL_TEXT_RE.test(msg)) return true;
+
+  return false;
+}
+
+export function classifyVersionMismatchSeverity(
+  _versionA: string,
+  _versionB: string
+): "warning" {
+  // Hot-update rollout lag between seats is an operational warning — never a red Critical crash alarm.
   return "warning";
 }
 
@@ -183,7 +226,7 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
         ? cleanMainVer
         : mismatchPeers[0];
     const mismatchSeverity = classifyVersionMismatchSeverity(cleanSelfVer, compareTarget);
-    score -= mismatchSeverity === "critical" ? 20 : 8;
+    score -= 8;
     findings.push({
       code: "VERSION_MISMATCH",
       severity: mismatchSeverity,
@@ -226,18 +269,22 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
   if (input.role === "main") {
     const localAgeH = hoursSince(input.backup.last_local_backup_at);
     const cloudAgeH = hoursSince(input.backup.last_cloud_backup_at);
+    const backupIsSevere =
+      input.backup.local_status === "quarantined" ||
+      input.backup.cloud_status === "quarantined" ||
+      /quarantin|corrupt|decrypt|enospc|disk full|drop/i.test(String(input.backup.last_error || ""));
     if (
       input.backup.local_status === "error" ||
       input.backup.local_status === "quarantined" ||
       input.backup.cloud_status === "error" ||
       input.backup.cloud_status === "quarantined"
     ) {
-      score -= 25;
+      score -= backupIsSevere ? 25 : 10;
       findings.push({
-        code: "BACKUP_ERROR",
-        severity: "critical",
+        code: backupIsSevere ? "BACKUP_QUARANTINED" : "BACKUP_ERROR",
+        severity: backupIsSevere ? "critical" : "warning",
         category: "backup",
-        title: "Backup Failed or Quarantined",
+        title: backupIsSevere ? "Backup Quarantined / Corrupt Risk" : "Backup Upload Retry Needed",
         detail: `Local: ${input.backup.local_status || "unknown"}, Cloud: ${input.backup.cloud_status || "unknown"}${input.backup.last_error ? ` — ${input.backup.last_error}` : ""}.`,
         recommended_action: "Pull logs to inspect backup error and verify disk space / internet access.",
       });
@@ -270,8 +317,20 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
     });
   }
 
-  if (Math.abs(Number(input.server_clock_skew_sec || 0)) > 600) {
-    const skewMin = Math.round(Math.abs(input.server_clock_skew_sec) / 60);
+  const absSkewSec = Math.abs(Number(input.server_clock_skew_sec || 0));
+  if (absSkewSec >= 43200) {
+    const skewHours = Math.round(absSkewSec / 3600);
+    score -= 25;
+    findings.push({
+      code: "CLOCK_TAMPER_SEVERE",
+      severity: "critical",
+      category: "security",
+      title: `Severe PC Clock Skew (~${skewHours >= 48 ? `${Math.round(skewHours / 24)} days` : `${skewHours}h`} off)`,
+      detail: `PC clock differs from server time by ${input.server_clock_skew_sec > 0 ? "+" : "-"}${skewHours}h. Financial invoice dates, daily closing, and sync ordering are at high risk.`,
+      recommended_action: "Enable Windows Automatic Time Sync on this PC immediately and verify no deliberate backdating.",
+    });
+  } else if (absSkewSec > 600) {
+    const skewMin = Math.round(absSkewSec / 60);
     score -= 10;
     findings.push({
       code: "CLOCK_SKEW",
@@ -311,16 +370,26 @@ export function evaluateTerminalHealth(input: RawHeartbeatEvaluationInput): {
     });
   }
 
-  // ── 8. FBR Compliance Queue (Critical / Warning) ─────────────────────────
-  if (input.integrity.fbr_rejected > 0) {
+  // ── 8. FBR Compliance Queue (Critical only on repeated live failures) ────
+  if (input.integrity.fbr_rejected >= 5) {
     score -= 18;
     findings.push({
       code: "FBR_REJECTED",
       severity: "critical",
       category: "fbr",
-      title: `${input.integrity.fbr_rejected} FBR Invoice(s) Rejected`,
+      title: `${input.integrity.fbr_rejected} Live FBR Invoices Rejected`,
       detail: `Pending FBR queue: ${input.integrity.fbr_pending}, Rejected: ${input.integrity.fbr_rejected}.`,
-      recommended_action: "Inspect FBR settings/HS codes and pull logs for exact FBR API rejection code.",
+      recommended_action: "Inspect FBR production token/HS codes and pull logs for exact FBR API rejection code.",
+    });
+  } else if (input.integrity.fbr_rejected > 0) {
+    score -= 8;
+    findings.push({
+      code: "FBR_REJECTED",
+      severity: "warning",
+      category: "fbr",
+      title: `${input.integrity.fbr_rejected} FBR Invoice(s) Rejected`,
+      detail: `Pending FBR queue: ${input.integrity.fbr_pending}, Rejected: ${input.integrity.fbr_rejected}. Check item HS code / tax profile.`,
+      recommended_action: "Open FBR settings on Main PC to review rejected invoice error details.",
     });
   } else if (input.integrity.fbr_pending >= 10) {
     score -= 8;
