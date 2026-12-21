@@ -95,21 +95,25 @@ export function buildRuleBasedDiagnosis(input: DiagnosticAnalysisInput): Inciden
   }
 
   if (combined.includes("batch_stock_drift") || combined.includes("batches.qty") || combined.includes("batch drift")) {
+    const isGrowing = Boolean(input.metadata?.isGrowingDrift);
     return {
       analyzed_at: now,
       source: "rules",
       model: null,
-      summary: "Batch quantities do not match product currentStock",
-      root_cause:
-        "Kuch products ke `sum(batches.qty)` aur `currentStock` match nahi kar rahe — yeh interrupted save, failed sync merge, ya direct stock edit ki wajah se hua hai.",
-      fix_mode: "development_fix",
-      fix_label: "Audit Logs & Reconcile Affected Batches",
+      summary: isGrowing
+        ? "Batch stock drift grew — inspect new sync/write path"
+        : "Pre-existing batch vs currentStock difference (read-only audit)",
+      root_cause: isGrowing
+        ? "Batch aur `currentStock` mismatch ki ginti pehle baseline se barh gayi hai — yeh kisi nayi interrupted save ya sync race ka signal ho sakta hai."
+        : "Yeh zyada tar purane legacy/imported items ka farq hai jahan `sum(batches.qty)` aur `currentStock` alag thay. POS ke active sale/purchase flows is farq ko barhne nahi dete aur `currentStock` ko safe rakhte hain.",
+      fix_mode: isGrowing ? "development_fix" : "manual_check",
+      fix_label: isGrowing ? "Pull Logs & Inspect Growing Drift" : "Verify Samples via Ctrl+S Stock History",
       steps: [
-        "Full Logs pull kar ke sample items (`metadata.samples`) ki recent sales/purchases/returns history dekhein.",
-        "Direct stock overwrite na karein — pehle confirm karein konsa PC (Main/Client) se drift start hua.",
-        "Dev team affected save/sync path check kare aur safe reconciliation chalaye.",
+        "Admin Console se Full Logs pull kar ke `metadata.samples` check karein (automatic bulk overwrite bilkul na karein).",
+        "POS → Inventory mein sample medicine select kar ke `Ctrl+S` (Stock History) se check karein ke asli physical stock kya hai.",
+        "Agar count barh nahi raha to yeh static legacy drift hai; physical count verify kar ke hi product edit se batch qty align karein.",
       ],
-      suspected_area: "stock-incident-heal.ts / sync-command-engine.ts",
+      suspected_area: "Inventory legacy batch totals (Ctrl+S Stock History)",
       safe_action: "pull_logs",
     };
   }
@@ -385,11 +389,17 @@ Analyze the incident strictly from the provided evidence and respond with ONLY v
 Strict evidence rules (NEVER speculate beyond the logs):
 - NEVER blame a hot update / app version upgrade unless a crash stack trace or error explicitly occurred during boot/upgrade.
 - If exact_log_tail contains "post-upgrade boot verified healthy", "storageVerified":true, or "lockedCriticalCount":0, state clearly that the encrypted store is HEALTHY (NOT corrupt).
-- Background integrity scans run immediately after startup: findings like BatchStockInvariantDrift firing seconds after launch (especially on single-PC or disconnected seats) usually reflect PRE-EXISTING historical mismatches being detected for the first time, NOT a new bug caused by the update.
+- Background integrity scans run immediately after startup: findings like BatchStockInvariantDrift firing seconds after launch (especially on single-PC or disconnected seats) usually reflect PRE-EXISTING historical mismatches being detected for the first time, NOT a new bug caused by the update. Current POS flows preserve signed drift and keep currentStock safe.
+- For SlowCheckout, read exact_log_tail carefully BEFORE guessing! If exact_log_tail shows "installing authoritative snapshot", "Peer digest still mismatched", "mismatchedCollections", "stock-movements", "BackupCoordinator", or Print Spooler activity right before the checkout, cite THAT exact cause. NEVER blame "NaN" or "corrupted product data" unless "NaN" or "CorruptProductNumbers" explicitly appears in the incident or log tail.
 - Blank-name samples formatted like "xVdMBSu4J940:" (random ID followed by empty name) on a Client seat are legacy incomplete stub rows, NOT encrypted store corruption.
-- Use "system_action" ONLY when support/admin can resolve it without code changes (LAN reconnect, clock sync, disk space, printer setup, pull logs, verify backup).
-- Use "development_fix" ONLY when a real code bug, crash stack trace, or reproducible defect requires a patch.
-- Never suggest deleting pharmacy invoices, overwriting stock blindly, or modifying historical financial transactions.`;
+- REAL UI RULE (NEVER INVENT BUTTONS OR MENUS):
+  - Real AivraSol POS screens/tools: Dashboard, Billing, Purchases, Inventory (product edit drawer + Ctrl+S Stock History modal), Returns, Damage & Expiry, Customers, Suppliers, Cashbook, Daily Closing, Reports, Settings (Printing, Backup, FBR, Billing), and the top-bar Sync status pill.
+  - Real Admin Console screens/actions: Fleet Diagnostics ("Pull Full Logs", "Resolve"), Cloud Backups / Cloud Monitor, Licenses.
+  - STRICTLY FORBIDDEN to tell users to click buttons that DO NOT EXIST such as "Run Stock Heal", "Force Sync", "Stock Reconciliation", "Reconcile Stock", or "Settings > Data Integrity".
+- Use "system_action" ONLY when support/admin can resolve it without code changes using REAL controls above (LAN reconnect, Windows clock sync, disk space cleanup, printer setup, Pull Full Logs, verify backup).
+- Use "development_fix" ONLY when a real code bug, crash stack trace, growing drift (isGrowingDrift: true), or reproducible defect requires a patch.
+- Use "manual_check" for static pre-existing historical mismatches that need owner review via Ctrl+S Stock History before any batch adjustment.
+- Never suggest deleting pharmacy invoices, overwriting stock blindly, exporting/editing DB CSVs blindly, or modifying historical financial transactions.`;
 
     const userPrompt = [
       `Pharmacy: ${input.pharmacy_name || "Unknown"} | Seat: ${input.role || "main"} | Version: ${input.app_version || "unknown"}`,
