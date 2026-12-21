@@ -7,8 +7,11 @@ import { recordAdminActivity } from "@/lib/audit-logger";
 import {
   allocateNextPayoutCode,
   ensureAgentCodeForProfile,
+  getAgentNotificationEmail,
   roundMoney,
 } from "@/lib/sales-agents";
+import { ensurePayoutVoucher } from "@/lib/agent-voucher-service";
+import { sendAgentPayoutVoucherEmail } from "@/lib/agent-emails";
 
 export const dynamic = "force-dynamic";
 
@@ -49,28 +52,79 @@ export async function POST(req: NextRequest) {
       method,
       reference,
       notes,
+      period_label: typeof body?.period_label === "string" ? body.period_label.trim() : "",
+      linked_lead_ids: Array.isArray(body?.linked_lead_ids)
+        ? body.linked_lead_ids.map((x: unknown) => String(x)).filter(Boolean)
+        : [],
+      payout_account_snapshot: profile.payout_account || "",
       paid_at: Number.isNaN(paidAt.getTime()) ? new Date() : paidAt,
       recorded_by: actor.userId,
       recorded_by_name: actor.name,
     });
+
+    // Auto-issue official Agent Payout Voucher (APV-YYYY-XXXX) & optionally email PDF to agent
+    let voucherPayload: any = null;
+    let emailResult: { sent: boolean; email?: string; error?: string; skipped?: boolean } | null = null;
+    try {
+      const ensured = await ensurePayoutVoucher(payout.id, actor.name);
+      if (ensured) {
+        voucherPayload = ensured.payload;
+        if (body?.send_email !== false) {
+          const recipient = getAgentNotificationEmail(profile);
+          if (!recipient) {
+            emailResult = { sent: false, skipped: true, error: "No email configured for this agent." };
+            await AgentCommissionPayout.updateOne(
+              { id: payout.id },
+              { $set: { email_status: "skipped", email_error: "No email configured" } }
+            );
+          } else {
+            const res = await sendAgentPayoutVoucherEmail({
+              to: recipient,
+              voucher: ensured.payload,
+            });
+            emailResult = res;
+            await AgentCommissionPayout.updateOne(
+              { id: payout.id },
+              {
+                $set: {
+                  email_status: res.sent ? "sent" : "failed",
+                  email_recipient: recipient,
+                  ...(res.sent
+                    ? { email_sent_at: new Date(), email_error: null }
+                    : { email_error: res.error || "SMTP failed" }),
+                },
+                $inc: { email_attempt_count: 1 },
+              }
+            );
+          }
+        }
+      }
+    } catch (e: any) {
+      console.warn("[sales-payouts] voucher post-hook error:", e?.message || e);
+    }
 
     await recordAdminActivity({
       actor,
       action: "sales_payout.create",
       entity_type: "sales_payout",
       entity_id: payout.id,
-      summary: `Recorded commission payout ${payoutCode} of Rs ${amount.toLocaleString()} to ${profile.name} (${agentCode}) via ${method}`,
+      summary: `Recorded commission payout ${payoutCode}${voucherPayload?.voucher_number ? ` (Voucher ${voucherPayload.voucher_number})` : ""} of Rs ${amount.toLocaleString()} to ${profile.name} (${agentCode}) via ${method}`,
       metadata: {
         payout_code: payoutCode,
+        voucher_number: voucherPayload?.voucher_number || null,
         agent_user_id: profile.id,
         agent_code: agentCode,
         amount,
         method,
         reference,
+        email_sent: Boolean(emailResult?.sent),
       },
     });
 
-    return NextResponse.json({ ok: true, payout: payout.toJSON() }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, payout: payout.toJSON(), voucher: voucherPayload, email_result: emailResult },
+      { status: 201 }
+    );
   } catch (err: any) {
     const status = err instanceof AdminAuthError ? err.status : 500;
     return NextResponse.json({ ok: false, error: err?.message || "Failed to record payout" }, { status });

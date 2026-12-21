@@ -25,7 +25,29 @@ import {
   Ban,
   UserCheck,
   Banknote,
+  FileText,
+  Trophy,
+  Mail,
+  BarChart3,
+  Sparkles,
+  CalendarDays,
+  Loader2,
+  ExternalLink,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+} from "recharts";
+import { AgentAvatar } from "@/components/agents/AgentAvatar";
+import { LeadCongratsModal, type LeadCongratsData } from "@/components/agents/LeadCongratsModal";
+import { AgentPayoutVoucherModal } from "@/components/agents/AgentPayoutVoucherModal";
+import { ANIME_AVATAR_OPTIONS } from "@/lib/agent-avatars";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,7 +71,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-type MainTab = "leads" | "agents" | "payouts";
+type MainTab = "leads" | "agents" | "payouts" | "analytics";
 type LeadStatusFilter = "coming_lead" | "completed" | "rejected" | "all";
 
 interface AdminSummary {
@@ -62,6 +84,17 @@ interface AdminSummary {
   total_commission_earned: number;
   total_commission_paid: number;
   pending_commission: number;
+  missing_vouchers_count?: number;
+  missing_congrats_count?: number;
+  conversion_rate?: number;
+}
+
+interface TrendPoint {
+  label: string;
+  deals: number;
+  revenue: number;
+  commission: number;
+  payouts: number;
 }
 
 interface SalesAgentRow {
@@ -69,6 +102,20 @@ interface SalesAgentRow {
   agent_code: string;
   name: string;
   email: string;
+  notification_email?: string;
+  effective_notification_email?: string;
+  avatar_url?: string | null;
+  anime_avatar_id?: string | null;
+  resolved_avatar?: string;
+  designation?: string;
+  cnic?: string;
+  monthly_target_deals?: number;
+  monthly_target_revenue?: number;
+  commission_tier?: string;
+  tier?: { id: string; label: string; color: string; nextAt: number | null };
+  this_month_deals?: number;
+  this_month_revenue?: number;
+  conversion_rate?: number;
   phone: string;
   city: string;
   status: "active" | "disabled";
@@ -118,6 +165,10 @@ interface SalesLeadRow {
   rejected_reason: string | null;
   admin_notes: string;
   agent_notes: string;
+  follow_up_date?: string | null;
+  congrats_code?: string | null;
+  congrats_email_status?: string;
+  congrats_email_recipient?: string | null;
   created_at: string;
 }
 
@@ -133,6 +184,10 @@ interface PayoutRow {
   notes: string;
   paid_at: string;
   recorded_by_name: string;
+  voucher_number?: string | null;
+  verification_hash?: string | null;
+  email_status?: string;
+  email_recipient?: string | null;
 }
 
 function formatPkr(amount: number): string {
@@ -158,6 +213,16 @@ export default function SalesAgentsAdminPage() {
   const [agents, setAgents] = useState<SalesAgentRow[]>([]);
   const [leads, setLeads] = useState<SalesLeadRow[]>([]);
   const [payouts, setPayouts] = useState<PayoutRow[]>([]);
+  const [monthlyTrend, setMonthlyTrend] = useState<TrendPoint[]>([]);
+
+  // Congrats & Voucher modals + 1-click historical backfill state
+  const [congratsData, setCongratsData] = useState<LeadCongratsData | null>(null);
+  const [congratsOpen, setCongratsOpen] = useState(false);
+  const [voucherPayoutId, setVoucherPayoutId] = useState<string | null>(null);
+  const [backfillingVouchers, setBackfillingVouchers] = useState(false);
+  const [backfillingCongrats, setBackfillingCongrats] = useState(false);
+  const [sendCongratsEmailOnComplete, setSendCongratsEmailOnComplete] = useState(true);
+  const [sendVoucherEmailOnPayout, setSendVoucherEmailOnPayout] = useState(true);
 
   // Filters
   const [leadStatusFilter, setLeadStatusFilter] = useState<LeadStatusFilter>("coming_lead");
@@ -173,10 +238,16 @@ export default function SalesAgentsAdminPage() {
   const [agentForm, setAgentForm] = useState({
     name: "",
     email: "",
+    notification_email: "",
     password: "",
     phone: "",
     city: "",
+    cnic: "",
+    designation: "Sales Executive",
     default_commission_pct: "15",
+    monthly_target_deals: "0",
+    monthly_target_revenue: "0",
+    anime_avatar_id: "blazer-orange",
     payout_account: "",
     notes: "",
     status: "active" as "active" | "disabled",
@@ -227,6 +298,7 @@ export default function SalesAgentsAdminPage() {
       setAgents(data.agents || []);
       setLeads(data.leads || []);
       setPayouts(data.payouts || []);
+      setMonthlyTrend(data.monthly_trend || []);
     } catch (err: any) {
       toast.error(err?.message || "Could not load Sales Agents panel");
     } finally {
@@ -251,10 +323,16 @@ export default function SalesAgentsAdminPage() {
     setAgentForm({
       name: "",
       email: "",
+      notification_email: "",
       password: "",
       phone: "",
       city: "",
+      cnic: "",
+      designation: "Sales Executive",
       default_commission_pct: "15",
+      monthly_target_deals: "5",
+      monthly_target_revenue: "0",
+      anime_avatar_id: "blazer-orange",
       payout_account: "",
       notes: "",
       status: "active",
@@ -267,10 +345,16 @@ export default function SalesAgentsAdminPage() {
     setAgentForm({
       name: a.name,
       email: a.email,
+      notification_email: a.notification_email || "",
       password: "",
       phone: a.phone || "",
       city: a.city || "",
+      cnic: a.cnic || "",
+      designation: a.designation || "Sales Executive",
       default_commission_pct: String(a.default_commission_pct ?? 0),
+      monthly_target_deals: String(a.monthly_target_deals ?? 0),
+      monthly_target_revenue: String(a.monthly_target_revenue ?? 0),
+      anime_avatar_id: a.anime_avatar_id || "blazer-orange",
       payout_account: a.payout_account || "",
       notes: a.notes || "",
       status: a.status,
@@ -286,9 +370,16 @@ export default function SalesAgentsAdminPage() {
         ? {
             id: editingAgent.id,
             name: agentForm.name.trim(),
+            email: agentForm.email.trim(),
+            notification_email: agentForm.notification_email.trim(),
             phone: agentForm.phone.trim(),
             city: agentForm.city.trim(),
+            cnic: agentForm.cnic.trim(),
+            designation: agentForm.designation.trim(),
             default_commission_pct: Number(agentForm.default_commission_pct || 0),
+            monthly_target_deals: Number(agentForm.monthly_target_deals || 0),
+            monthly_target_revenue: Number(agentForm.monthly_target_revenue || 0),
+            anime_avatar_id: agentForm.anime_avatar_id,
             payout_account: agentForm.payout_account.trim(),
             notes: agentForm.notes.trim(),
             status: agentForm.status,
@@ -297,10 +388,16 @@ export default function SalesAgentsAdminPage() {
         : {
             name: agentForm.name.trim(),
             email: agentForm.email.trim(),
+            notification_email: agentForm.notification_email.trim(),
             password: agentForm.password,
             phone: agentForm.phone.trim(),
             city: agentForm.city.trim(),
+            cnic: agentForm.cnic.trim(),
+            designation: agentForm.designation.trim(),
             default_commission_pct: Number(agentForm.default_commission_pct || 0),
+            monthly_target_deals: Number(agentForm.monthly_target_deals || 0),
+            monthly_target_revenue: Number(agentForm.monthly_target_revenue || 0),
+            anime_avatar_id: agentForm.anime_avatar_id,
             payout_account: agentForm.payout_account.trim(),
             notes: agentForm.notes.trim(),
           };
@@ -415,6 +512,7 @@ export default function SalesAgentsAdminPage() {
               verified_days: completeForm.plan === "lifetime" ? null : Number(completeForm.plan),
               seats: Math.max(1, Number(completeForm.seats || 1)),
               admin_notes: completeForm.admin_notes.trim(),
+              send_congrats_email: sendCongratsEmailOnComplete,
             }
           : {
               lead_id: completeTarget.id,
@@ -432,11 +530,24 @@ export default function SalesAgentsAdminPage() {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Failed to update lead");
 
-      toast.success(
-        completeMode === "complete"
-          ? `Lead ${completeTarget.lead_code} verified! Shifted to Verified Licenses & Clients, and credited ${formatPkr(liveCommissionPreview)} to ${completeTarget.agent_code}.`
-          : `Commission updated for Lead ${completeTarget.lead_code}.`
-      );
+      if (completeMode === "complete") {
+        const emailNote = data.email_result?.sent
+          ? ` Congrats email sent to ${data.email_result.email}!`
+          : data.email_result?.skipped
+          ? " (No agent email set — congrats popup queued on portal.)"
+          : data.email_result?.error
+          ? ` (Email issue: ${data.email_result.error})`
+          : "";
+        toast.success(
+          `Lead ${completeTarget.lead_code} verified! Credited ${formatPkr(liveCommissionPreview)} to ${completeTarget.agent_code}.${emailNote}`
+        );
+        if (data.congrats) {
+          setCongratsData(data.congrats);
+          setCongratsOpen(true);
+        }
+      } else {
+        toast.success(`Commission updated for Lead ${completeTarget.lead_code}.`);
+      }
       setCompleteTarget(null);
       await loadAll();
     } catch (err: any) {
@@ -518,17 +629,123 @@ export default function SalesAgentsAdminPage() {
           reference: payoutForm.reference.trim(),
           paid_at: payoutForm.paid_at,
           notes: payoutForm.notes.trim(),
+          send_email: sendVoucherEmailOnPayout,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Failed to record payout");
-      toast.success(`Recorded payout ${data.payout?.payout_code || ""} of ${formatPkr(Number(payoutForm.amount || 0))}!`);
+      const vNo = data.voucher?.voucher_number || "";
+      const mailNote = data.email_result?.sent ? ` · Voucher emailed to ${data.email_result.email}` : "";
+      toast.success(`Recorded payout ${data.payout?.payout_code || ""}${vNo ? ` · Voucher ${vNo}` : ""}${mailNote}!`);
       setPayoutModalOpen(false);
+      if (data.payout?.id) {
+        setVoucherPayoutId(data.payout.id);
+      }
       await loadAll();
     } catch (err: any) {
       toast.error(err?.message || "Could not record payout");
     } finally {
       setSavingPayout(false);
+    }
+  };
+
+  const handleOpenCongrats = async (leadId: string) => {
+    try {
+      const res = await fetch(`/api/admin/sales-leads/${encodeURIComponent(leadId)}/congrats`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Could not load congrats card");
+      setCongratsData(data.congrats);
+      setCongratsOpen(true);
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to open congratulations card");
+    }
+  };
+
+  const handleBackfillVouchers = async () => {
+    setBackfillingVouchers(true);
+    try {
+      const res = await fetch("/api/admin/sales-payouts/backfill-vouchers", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Backfill failed");
+      toast.success(`Generated ${data.generated} historical commission payout voucher(s)!`);
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not generate vouchers");
+    } finally {
+      setBackfillingVouchers(false);
+    }
+  };
+
+  const handleBackfillCongrats = async (sendEmails: boolean) => {
+    if (
+      sendEmails &&
+      !window.confirm(
+        `Generate congratulations cards AND send SMTP emails for all ${summary?.missing_congrats_count || 0} old completed lead(s)?`
+      )
+    ) {
+      return;
+    }
+    setBackfillingCongrats(true);
+    try {
+      const res = await fetch("/api/admin/sales-leads/backfill-congrats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ send_emails: sendEmails, queue_popups: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Backfill failed");
+      toast.success(
+        `Generated ${data.generated} congrats template(s)${sendEmails ? ` · Emailed: ${data.emailed}` : ""}!`
+      );
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not generate congrats templates");
+    } finally {
+      setBackfillingCongrats(false);
+    }
+  };
+
+  const handleUpdateFollowUp = async (lead: SalesLeadRow, dateStr: string) => {
+    try {
+      const res = await fetch("/api/admin/sales-leads", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lead_id: lead.id,
+          action: "update_follow_up",
+          follow_up_date: dateStr || null,
+          mark_contacted: Boolean(dateStr),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Update failed");
+      toast.success(dateStr ? `Follow-up scheduled for ${dateStr}` : "Follow-up cleared");
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not set follow-up");
+    }
+  };
+
+  const handleQuickEmailVoucher = async (p: PayoutRow) => {
+    try {
+      const res = await fetch(`/api/admin/sales-payouts/${encodeURIComponent(p.id)}/voucher`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ send_email: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to email voucher");
+      if (data.email_result?.sent) {
+        toast.success(`Voucher emailed to ${data.email_result.email}!`);
+      } else {
+        toast.warning(data.email_result?.error || "Could not email voucher");
+      }
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.message || "Email failed");
     }
   };
 
@@ -663,6 +880,61 @@ export default function SalesAgentsAdminPage() {
         </Card>
       </div>
 
+      {/* 1-Click Historical Vouchers & Congrats Backfill Banner */}
+      {((summary?.missing_vouchers_count ?? 0) > 0 || (summary?.missing_congrats_count ?? 0) > 0) && (
+        <div className="rounded-2xl border border-amber-300/80 bg-gradient-to-r from-amber-50 via-orange-50/70 to-emerald-50/60 dark:from-amber-950/30 dark:via-zinc-900 dark:to-emerald-950/20 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs space-y-0.5">
+            <div className="font-bold text-foreground flex items-center gap-1.5">
+              <Sparkles className="h-4 w-4 text-[#D85A30]" />
+              1-Click Historical Documents Ready to Generate
+            </div>
+            <p className="text-muted-foreground">
+              {(summary?.missing_vouchers_count ?? 0) > 0
+                ? `${summary?.missing_vouchers_count} old payout(s) need official Voucher #s. `
+                : ""}
+              {(summary?.missing_congrats_count ?? 0) > 0
+                ? `${summary?.missing_congrats_count} completed lead(s) need Congratulations templates.`
+                : ""}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {(summary?.missing_vouchers_count ?? 0) > 0 && (
+              <Button
+                size="sm"
+                className="h-8 bg-[#009A4D] hover:bg-[#007D3E] text-white text-xs font-bold"
+                disabled={backfillingVouchers}
+                onClick={() => void handleBackfillVouchers()}
+              >
+                {backfillingVouchers ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <FileText className="h-3.5 w-3.5 mr-1" />}
+                Generate {summary?.missing_vouchers_count} Voucher(s)
+              </Button>
+            )}
+            {(summary?.missing_congrats_count ?? 0) > 0 && (
+              <>
+                <Button
+                  size="sm"
+                  className="h-8 bg-[#D85A30] hover:bg-[#C04B23] text-white text-xs font-bold"
+                  disabled={backfillingCongrats}
+                  onClick={() => void handleBackfillCongrats(false)}
+                >
+                  {backfillingCongrats ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Trophy className="h-3.5 w-3.5 mr-1" />}
+                  Generate {summary?.missing_congrats_count} Congrats
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs font-bold"
+                  disabled={backfillingCongrats}
+                  onClick={() => void handleBackfillCongrats(true)}
+                >
+                  <Mail className="h-3.5 w-3.5 mr-1" /> + Email All
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Clean Navigation Tabs */}
       <div className="flex items-center gap-2 border-b pb-3 flex-wrap">
         <Button
@@ -696,6 +968,15 @@ export default function SalesAgentsAdminPage() {
         >
           <Wallet className="h-4 w-4 mr-1.5" />
           Commission Payouts ({payouts.length})
+        </Button>
+        <Button
+          variant={tab === "analytics" ? "default" : "outline"}
+          size="sm"
+          onClick={() => setTab("analytics")}
+          className={tab === "analytics" ? "bg-[#D85A30] hover:bg-[#C04B23] text-white" : ""}
+        >
+          <BarChart3 className="h-4 w-4 mr-1.5" />
+          Analytics &amp; Leaderboard
         </Button>
       </div>
 
@@ -799,6 +1080,18 @@ export default function SalesAgentsAdminPage() {
                           {lead.agent_notes && (
                             <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
                               Note: {lead.agent_notes}
+                            </div>
+                          )}
+                          {lead.status === "coming_lead" && (
+                            <div className="flex items-center gap-1.5 mt-1">
+                              <CalendarDays className="h-3 w-3 text-muted-foreground" />
+                              <input
+                                type="date"
+                                value={lead.follow_up_date ? new Date(lead.follow_up_date).toISOString().slice(0, 10) : ""}
+                                onChange={(e) => void handleUpdateFollowUp(lead, e.target.value)}
+                                className="h-6 rounded border bg-background px-1.5 text-[10.5px] text-muted-foreground"
+                                title="Next follow-up date"
+                              />
                             </div>
                           )}
                         </TableCell>
@@ -919,14 +1212,29 @@ export default function SalesAgentsAdminPage() {
                               </>
                             )}
                             {lead.status === "completed" && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-8 text-xs"
-                                onClick={() => openCompleteLead(lead, "update_commission")}
-                              >
-                                <Edit3 className="h-3.5 w-3.5 mr-1" /> Edit Comm.
-                              </Button>
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="h-8 text-xs bg-gradient-to-r from-[#D85A30] to-emerald-600 text-white font-semibold"
+                                  onClick={() => void handleOpenCongrats(lead.id)}
+                                  title="Open Congratulations Card & Send Email"
+                                >
+                                  <Trophy className="h-3.5 w-3.5 mr-1" /> Congrats
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 text-xs"
+                                  onClick={() => openCompleteLead(lead, "update_commission")}
+                                >
+                                  <Edit3 className="h-3.5 w-3.5 mr-1" /> Edit Comm.
+                                </Button>
+                                {lead.congrats_email_status === "sent" && (
+                                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                                    Emailed
+                                  </span>
+                                )}
+                              </>
                             )}
                             {lead.status === "rejected" && (
                               <Button
@@ -987,22 +1295,38 @@ export default function SalesAgentsAdminPage() {
                 agents.map((a) => (
                   <TableRow key={a.id}>
                     <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-950/50 text-[#D85A30] border border-orange-200 dark:border-orange-800">
-                          {a.agent_code}
-                        </span>
-                        <span className="font-semibold text-sm">{a.name}</span>
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {a.email}
-                        {a.phone ? ` · ${a.phone}` : ""}
-                        {a.city ? ` · ${a.city}` : ""}
-                      </div>
-                      {a.payout_account && (
-                        <div className="text-[11px] text-muted-foreground">
-                          Payout: {a.payout_account}
+                      <div className="flex items-center gap-3">
+                        <AgentAvatar agent={a} size={42} ringColor={a.tier?.color || "#D85A30"} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-950/50 text-[#D85A30] border border-orange-200 dark:border-orange-800">
+                              {a.agent_code}
+                            </span>
+                            <span className="font-semibold text-sm">{a.name}</span>
+                            {a.tier?.label && (
+                              <span
+                                className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full text-white"
+                                style={{ backgroundColor: a.tier.color }}
+                              >
+                                {a.tier.label}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-0.5">
+                            {a.email}
+                            {a.notification_email && a.notification_email !== a.email
+                              ? ` · Mail: ${a.notification_email}`
+                              : ""}
+                            {a.phone ? ` · ${a.phone}` : ""}
+                            {a.city ? ` · ${a.city}` : ""}
+                          </div>
+                          {a.payout_account && (
+                            <div className="text-[11px] text-muted-foreground">
+                              Payout: {a.payout_account}
+                            </div>
+                          )}
                         </div>
-                      )}
+                      </div>
                     </TableCell>
 
                     <TableCell>
@@ -1013,8 +1337,26 @@ export default function SalesAgentsAdminPage() {
                           <Badge variant="secondary">Disabled</Badge>
                         )}
                         <div className="text-xs font-semibold text-muted-foreground">
-                          Default: {a.default_commission_pct}%
+                          Default: {a.default_commission_pct}% · {a.conversion_rate ?? 0}% conv
                         </div>
+                        {(a.monthly_target_deals ?? 0) > 0 && (
+                          <div className="w-28 space-y-0.5">
+                            <div className="flex justify-between text-[10px] text-muted-foreground font-semibold">
+                              <span>Target</span>
+                              <span>
+                                {a.this_month_deals ?? 0}/{a.monthly_target_deals}
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-500 rounded-full"
+                                style={{
+                                  width: `${Math.min(100, Math.round(((a.this_month_deals ?? 0) / Math.max(1, a.monthly_target_deals || 1)) * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </TableCell>
 
@@ -1122,13 +1464,29 @@ export default function SalesAgentsAdminPage() {
               ) : (
                 payouts.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-mono text-xs font-bold">{p.payout_code}</TableCell>
+                    <TableCell>
+                      <div className="font-mono text-xs font-bold">{p.payout_code}</div>
+                      {p.voucher_number ? (
+                        <div className="font-mono text-[10.5px] text-emerald-700 font-bold">
+                          {p.voucher_number}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-amber-600 font-semibold">No voucher yet</span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <span className="font-mono text-xs font-bold text-[#D85A30] mr-1.5">{p.agent_code}</span>
                       <span className="text-sm font-semibold">{p.agent_name}</span>
                     </TableCell>
                     <TableCell>
-                      <div className="text-xs font-semibold">{p.method}</div>
+                      <div className="text-xs font-semibold flex items-center gap-1.5">
+                        <span>{p.method}</span>
+                        {p.email_status === "sent" && (
+                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[9.5px] px-1.5 py-0">
+                            Emailed
+                          </Badge>
+                        )}
+                      </div>
                       <div className="text-[11px] text-muted-foreground">
                         {p.reference ? `Ref: ${p.reference}` : "No ref"}
                         {p.notes ? ` · ${p.notes}` : ""}
@@ -1142,21 +1500,129 @@ export default function SalesAgentsAdminPage() {
                       {formatPkr(p.amount)}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 w-8 p-0 text-rose-600"
-                        onClick={() => void handleDeletePayout(p)}
-                        title="Delete payout record"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                          onClick={() => setVoucherPayoutId(p.id)}
+                          title="View, Print, or Download Official PDF Voucher"
+                        >
+                          <FileText className="h-3.5 w-3.5 mr-1" /> Voucher
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 w-8 p-0"
+                          onClick={() => void handleQuickEmailVoucher(p)}
+                          title="Email Voucher PDF to Agent"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 w-8 p-0 text-rose-600"
+                          onClick={() => void handleDeletePayout(p)}
+                          title="Delete payout record"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))
               )}
             </TableBody>
           </Table>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* TAB 4: ANALYTICS & SALES LEADERBOARD                              */}
+      {/* ================================================================= */}
+      {tab === "analytics" && (
+        <div className="grid lg:grid-cols-3 gap-4">
+          <Card className="lg:col-span-2">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <BarChart3 className="h-4 w-4 text-[#D85A30]" /> 6-Month Sales &amp; Commission Trend
+              </CardTitle>
+              <CardDescription>
+                Verified deal volume, agent commissions earned, and settled payouts (PKR).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyTrend}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                  <XAxis dataKey="label" fontSize={12} />
+                  <YAxis fontSize={11} />
+                  <Tooltip formatter={(v: any) => formatPkr(Number(v || 0))} />
+                  <Legend />
+                  <Bar dataKey="revenue" name="Sales Volume" fill="#D85A30" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="commission" name="Commission Earned" fill="#059669" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="payouts" name="Paid Out" fill="#0284C7" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Trophy className="h-4 w-4 text-amber-500" /> Top Performers Leaderboard
+              </CardTitle>
+              <CardDescription>
+                Overall conversion rate: <strong>{summary?.conversion_rate ?? 0}%</strong>
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {[...agents]
+                .sort((a, b) => b.completed_leads - a.completed_leads || b.total_deal_volume - a.total_deal_volume)
+                .slice(0, 6)
+                .map((ag, idx) => (
+                  <div key={ag.id} className="flex items-center gap-3 rounded-xl border p-2.5 bg-muted/20">
+                    <span
+                      className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${
+                        idx === 0
+                          ? "bg-amber-400 text-zinc-900"
+                          : idx === 1
+                          ? "bg-slate-300 text-zinc-900"
+                          : idx === 2
+                          ? "bg-orange-300 text-zinc-900"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <AgentAvatar agent={ag} size={36} ringColor={ag.tier?.color} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-bold truncate">{ag.name}</div>
+                      <div className="text-[10.5px] text-muted-foreground">
+                        {ag.completed_leads} deals · {ag.conversion_rate ?? 0}% conv
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                        {formatPkr(ag.total_deal_volume)}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground font-mono">{ag.agent_code}</div>
+                    </div>
+                  </div>
+                ))}
+              {agents.length === 0 && (
+                <div className="text-xs text-muted-foreground text-center py-8">No agents yet.</div>
+              )}
+              <Link
+                href="/agent"
+                target="_blank"
+                className="inline-flex items-center justify-center w-full h-9 rounded-lg border text-xs font-semibold hover:bg-muted transition"
+              >
+                <ExternalLink className="h-3.5 w-3.5 mr-1.5" /> Open Agent Portal (/agent)
+              </Link>
+            </CardContent>
+          </Card>
         </div>
       )}
 
@@ -1189,11 +1655,79 @@ export default function SalesAgentsAdminPage() {
                 <Input
                   type="email"
                   value={agentForm.email}
-                  disabled={Boolean(editingAgent)}
                   onChange={(e) => setAgentForm((p) => ({ ...p, email: e.target.value }))}
                   placeholder="bilal@aivrasol.com"
                   required
                 />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Notification Email (Optional)</Label>
+                <Input
+                  type="email"
+                  value={agentForm.notification_email}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, notification_email: e.target.value }))}
+                  placeholder="For congrats & voucher PDFs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Designation</Label>
+                <Input
+                  value={agentForm.designation}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, designation: e.target.value }))}
+                  placeholder="Sales Executive"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label>CNIC (Optional)</Label>
+                <Input
+                  value={agentForm.cnic}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, cnic: e.target.value }))}
+                  placeholder="35202-..."
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Monthly Deals Target</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={agentForm.monthly_target_deals}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, monthly_target_deals: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Monthly Rev Target</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={agentForm.monthly_target_revenue}
+                  onChange={(e) => setAgentForm((p) => ({ ...p, monthly_target_revenue: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Default Anime Avatar (if no DP uploaded)</Label>
+              <div className="grid grid-cols-4 gap-2">
+                {ANIME_AVATAR_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAgentForm((p) => ({ ...p, anime_avatar_id: opt.id }))}
+                    className={`rounded-lg p-1 border transition ${
+                      agentForm.anime_avatar_id === opt.id
+                        ? "border-[#D85A30] ring-2 ring-[#D85A30]/30"
+                        : "border-border"
+                    }`}
+                  >
+                    <img src={opt.src} alt={opt.label} className="w-full aspect-square rounded object-cover" />
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -1424,6 +1958,18 @@ export default function SalesAgentsAdminPage() {
               />
             </div>
 
+            {completeMode === "complete" && (
+              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={sendCongratsEmailOnComplete}
+                  onChange={(e) => setSendCongratsEmailOnComplete(e.target.checked)}
+                  className="rounded border-border"
+                />
+                Send Congratulations Email via SMTP to agent (if email is configured)
+              </label>
+            )}
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCompleteTarget(null)}>
                 Cancel
@@ -1536,17 +2082,50 @@ export default function SalesAgentsAdminPage() {
               />
             </div>
 
+            <label className="flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={sendVoucherEmailOnPayout}
+                onChange={(e) => setSendVoucherEmailOnPayout(e.target.checked)}
+                className="rounded border-border"
+              />
+              Auto-generate official Voucher PDF &amp; email to agent
+            </label>
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setPayoutModalOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={savingPayout} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-                {savingPayout ? "Recording…" : "Save Payout"}
+                {savingPayout ? "Recording…" : "Save Payout & Issue Voucher"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Congratulations Celebration Popup (Admin Side) */}
+      <LeadCongratsModal
+        open={congratsOpen}
+        data={congratsData}
+        mode="admin"
+        onClose={() => setCongratsOpen(false)}
+        onEmailSent={() => {
+          void loadAll();
+          setCongratsData((prev) =>
+            prev ? { ...prev, congrats_email_status: "sent" } : prev
+          );
+        }}
+      />
+
+      {/* Official Agent Commission Payout Voucher Modal */}
+      <AgentPayoutVoucherModal
+        open={Boolean(voucherPayoutId)}
+        payoutId={voucherPayoutId}
+        canEmail
+        onClose={() => setVoucherPayoutId(null)}
+        onEmailed={() => void loadAll()}
+      />
     </div>
   );
 }

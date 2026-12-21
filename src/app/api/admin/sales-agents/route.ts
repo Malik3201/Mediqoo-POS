@@ -17,9 +17,12 @@ import {
 import { recordAdminActivity } from "@/lib/audit-logger";
 import {
   allocateNextAgentCode,
+  computeAgentTier,
   ensureAgentCodeForProfile,
+  getAgentNotificationEmail,
   roundMoney,
 } from "@/lib/sales-agents";
+import { VALID_ANIME_AVATAR_IDS, resolveAgentAvatarUrl } from "@/lib/agent-avatars";
 
 export const dynamic = "force-dynamic";
 
@@ -91,11 +94,25 @@ export async function GET(req: NextRequest) {
     };
 
     const nowMs = Date.now();
+    const nowDate = new Date(nowMs);
+    const monthStartMs = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime();
     let totalComingLeads = 0;
     let totalCompletedLeads = 0;
     let totalRejectedLeads = 0;
     let totalDealVolume = 0;
     let totalCommissionEarned = 0;
+    let missingCongratsCount = 0;
+
+    // 6-month trend buckets for Analytics tab
+    const trendBuckets = new Map<string, { label: string; deals: number; revenue: number; commission: number; payouts: number }>();
+    for (let i = 5; i >= 0; i--) {
+      const dt = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      const label = dt.toLocaleDateString("en-US", { month: "short" });
+      trendBuckets.set(key, { label, deals: 0, revenue: 0, commission: 0, payouts: 0 });
+    }
+    const thisMonthDealsByAgent = new Map<string, number>();
+    const thisMonthRevByAgent = new Map<string, number>();
 
     const enrichedLeads = leads.map((lead) => {
       const lic = licenseMap.get(lead.license_id);
@@ -117,6 +134,23 @@ export async function GET(req: NextRequest) {
         totalCompletedLeads += 1;
         totalDealVolume = roundMoney(totalDealVolume + Number(lead.deal_amount || 0));
         totalCommissionEarned = roundMoney(totalCommissionEarned + Number(lead.commission_amount || 0));
+        if (!lead.congrats_code) missingCongratsCount += 1;
+
+        const cDate = lead.completed_at ? new Date(lead.completed_at) : new Date(lead.created_at);
+        const cKey = `${cDate.getFullYear()}-${String(cDate.getMonth() + 1).padStart(2, "0")}`;
+        const bucket = trendBuckets.get(cKey);
+        if (bucket) {
+          bucket.deals += 1;
+          bucket.revenue = roundMoney(bucket.revenue + Number(lead.deal_amount || 0));
+          bucket.commission = roundMoney(bucket.commission + Number(lead.commission_amount || 0));
+        }
+        if (cDate.getTime() >= monthStartMs) {
+          thisMonthDealsByAgent.set(lead.agent_user_id, (thisMonthDealsByAgent.get(lead.agent_user_id) || 0) + 1);
+          thisMonthRevByAgent.set(
+            lead.agent_user_id,
+            roundMoney((thisMonthRevByAgent.get(lead.agent_user_id) || 0) + Number(lead.deal_amount || 0))
+          );
+        }
       } else if (lead.status === "rejected") {
         st.rejected_leads += 1;
         totalRejectedLeads += 1;
@@ -158,27 +192,61 @@ export async function GET(req: NextRequest) {
         rejected_reason: lead.rejected_reason || null,
         admin_notes: lead.admin_notes || "",
         agent_notes: lead.agent_notes || "",
+        follow_up_date: lead.follow_up_date || null,
+        last_contacted_at: lead.last_contacted_at || null,
+        congrats_code: lead.congrats_code || null,
+        congrats_generated_at: lead.congrats_generated_at || null,
+        congrats_popup_seen_at: lead.congrats_popup_seen_at || null,
+        congrats_email_status: lead.congrats_email_status || "not_sent",
+        congrats_email_sent_at: lead.congrats_email_sent_at || null,
+        congrats_email_recipient: lead.congrats_email_recipient || null,
+        congrats_email_error: lead.congrats_email_error || null,
         created_at: lead.created_at,
       };
     });
 
     let totalCommissionPaid = 0;
+    let missingVouchersCount = 0;
     for (const p of payouts) {
       const amt = Number(p.amount || 0);
       totalCommissionPaid = roundMoney(totalCommissionPaid + amt);
       const st = ensureStats(p.agent_user_id);
       st.commission_paid = roundMoney(st.commission_paid + amt);
+      if (!p.voucher_number) missingVouchersCount += 1;
+
+      const pd = new Date(p.paid_at || p.created_at || Date.now());
+      const pKey = `${pd.getFullYear()}-${String(pd.getMonth() + 1).padStart(2, "0")}`;
+      const bucket = trendBuckets.get(pKey);
+      if (bucket) bucket.payouts = roundMoney(bucket.payouts + amt);
     }
 
     const enrichedAgents = profiles.map((p) => {
       const st = ensureStats(p.id);
       const pending = roundMoney(Math.max(0, st.commission_earned - st.commission_paid));
       const totalAgentLeads = st.coming_leads + st.completed_leads + st.rejected_leads;
+      const avatar = resolveAgentAvatarUrl(p);
+      const tier = computeAgentTier(st.completed_leads, p.commission_tier);
+      const conversionRate =
+        totalAgentLeads > 0 ? Math.round((st.completed_leads / totalAgentLeads) * 1000) / 10 : 0;
       return {
         id: p.id,
         agent_code: p.agent_code,
         name: p.name,
         email: p.email,
+        notification_email: p.notification_email || "",
+        effective_notification_email: getAgentNotificationEmail(p),
+        avatar_url: p.avatar_url || null,
+        anime_avatar_id: p.anime_avatar_id || avatar.anime.id,
+        resolved_avatar: avatar.src,
+        designation: p.designation || "Sales Executive",
+        cnic: p.cnic || "",
+        monthly_target_deals: Number(p.monthly_target_deals || 0),
+        monthly_target_revenue: Number(p.monthly_target_revenue || 0),
+        commission_tier: p.commission_tier || "",
+        tier,
+        this_month_deals: thisMonthDealsByAgent.get(p.id) || 0,
+        this_month_revenue: thisMonthRevByAgent.get(p.id) || 0,
+        conversion_rate: conversionRate,
         phone: p.phone || "",
         city: p.city || "",
         status: p.status || "active",
@@ -210,7 +278,12 @@ export async function GET(req: NextRequest) {
         total_commission_earned: totalCommissionEarned,
         total_commission_paid: totalCommissionPaid,
         pending_commission: roundMoney(Math.max(0, totalCommissionEarned - totalCommissionPaid)),
+        missing_vouchers_count: missingVouchersCount,
+        missing_congrats_count: missingCongratsCount,
+        conversion_rate:
+          leads.length > 0 ? Math.round((totalCompletedLeads / leads.length) * 1000) / 10 : 0,
       },
+      monthly_trend: Array.from(trendBuckets.values()),
       agents: enrichedAgents,
       leads: enrichedLeads,
       payouts: payouts.map((p) => ({
@@ -225,6 +298,13 @@ export async function GET(req: NextRequest) {
         notes: p.notes || "",
         paid_at: p.paid_at,
         recorded_by_name: p.recorded_by_name || "Super Admin",
+        voucher_number: p.voucher_number || null,
+        voucher_issued_at: p.voucher_issued_at || null,
+        verification_hash: p.verification_hash || null,
+        email_status: p.email_status || "not_sent",
+        email_sent_at: p.email_sent_at || null,
+        email_recipient: p.email_recipient || null,
+        email_error: p.email_error || null,
         created_at: p.created_at,
       })),
     });
@@ -249,6 +329,16 @@ export async function POST(req: NextRequest) {
     const payoutAccount = String(body?.payout_account || "").trim();
     const notes = String(body?.notes || "").trim();
     const defaultCommPct = Math.min(100, Math.max(0, Number(body?.default_commission_pct || 0)));
+    const notifRaw = String(body?.notification_email || "").trim().toLowerCase();
+    const notificationEmail = notifRaw && notifRaw.includes("@") ? notifRaw : undefined;
+    const designation = String(body?.designation || "").trim() || undefined;
+    const cnic = String(body?.cnic || "").trim() || undefined;
+    const monthlyTargetDeals = Math.max(0, Math.round(Number(body?.monthly_target_deals || 0)));
+    const monthlyTargetRevenue = Math.max(0, roundMoney(Number(body?.monthly_target_revenue || 0)));
+    const animeAvatarId =
+      typeof body?.anime_avatar_id === "string" && VALID_ANIME_AVATAR_IDS.has(body.anime_avatar_id.trim())
+        ? body.anime_avatar_id.trim()
+        : undefined;
 
     if (!name || name.length < 2) {
       return NextResponse.json({ ok: false, error: "Sales Agent name is required." }, { status: 400 });
@@ -278,6 +368,12 @@ export async function POST(req: NextRequest) {
       id: userId,
       name,
       email,
+      notification_email: notificationEmail,
+      designation,
+      cnic,
+      monthly_target_deals: monthlyTargetDeals,
+      monthly_target_revenue: monthlyTargetRevenue,
+      anime_avatar_id: animeAvatarId,
       password_hash: passwordHash,
       status: "active",
       agent_code: agentCode,
@@ -363,6 +459,50 @@ export async function PATCH(req: NextRequest) {
     if (typeof body.notes === "string") {
       profile.notes = body.notes.trim();
       changes.push("notes");
+    }
+    if (typeof body.notification_email === "string") {
+      const ne = body.notification_email.trim().toLowerCase();
+      profile.notification_email = ne && ne.includes("@") ? ne : undefined;
+      changes.push("notification_email");
+    }
+    if (typeof body.email === "string" && body.email.trim().includes("@")) {
+      const nextEmail = body.email.trim().toLowerCase();
+      if (nextEmail !== String(profile.email || "").toLowerCase()) {
+        const masterEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+        if (masterEmail && nextEmail === masterEmail) {
+          return NextResponse.json({ ok: false, error: "This email is reserved for Master Super Admin." }, { status: 409 });
+        }
+        const dup = await Profile.findOne({ email: nextEmail, id: { $ne: profile.id } }).lean();
+        if (dup) {
+          return NextResponse.json({ ok: false, error: "Another account already uses this email." }, { status: 409 });
+        }
+        profile.email = nextEmail;
+        changes.push("email");
+      }
+    }
+    if (typeof body.designation === "string") {
+      profile.designation = body.designation.trim() || undefined;
+      changes.push("designation");
+    }
+    if (typeof body.cnic === "string") {
+      profile.cnic = body.cnic.trim() || undefined;
+      changes.push("cnic");
+    }
+    if (body.monthly_target_deals !== undefined) {
+      profile.monthly_target_deals = Math.max(0, Math.round(Number(body.monthly_target_deals || 0)));
+      changes.push("monthly_target_deals");
+    }
+    if (body.monthly_target_revenue !== undefined) {
+      profile.monthly_target_revenue = Math.max(0, roundMoney(Number(body.monthly_target_revenue || 0)));
+      changes.push("monthly_target_revenue");
+    }
+    if (typeof body.commission_tier === "string") {
+      profile.commission_tier = body.commission_tier.trim() || undefined;
+      changes.push("commission_tier");
+    }
+    if (typeof body.anime_avatar_id === "string" && VALID_ANIME_AVATAR_IDS.has(body.anime_avatar_id.trim())) {
+      profile.anime_avatar_id = body.anime_avatar_id.trim();
+      changes.push("anime_avatar_id");
     }
     if (body.default_commission_pct !== undefined) {
       const pct = Math.min(100, Math.max(0, Number(body.default_commission_pct || 0)));

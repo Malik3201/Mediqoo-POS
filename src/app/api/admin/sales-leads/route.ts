@@ -6,7 +6,13 @@ import License from "@/models/License";
 import SalesLead from "@/models/SalesLead";
 import { AdminAuthError, requireSuperAdminRequest } from "@/lib/admin-auth";
 import { recordAdminActivity } from "@/lib/audit-logger";
-import { computeCommissionAmount, roundMoney } from "@/lib/sales-agents";
+import {
+  computeCommissionAmount,
+  getAgentNotificationEmail,
+  roundMoney,
+} from "@/lib/sales-agents";
+import { ensureLeadCongrats } from "@/lib/agent-voucher-service";
+import { sendAgentLeadCongratsEmail } from "@/lib/agent-emails";
 
 export const dynamic = "force-dynamic";
 
@@ -165,6 +171,74 @@ export async function PATCH(req: NextRequest) {
         },
       });
 
+      // 5. Generate Congratulations certificate code, queue Agent Portal celebration popup,
+      //    and dispatch celebratory HTML SMTP email (non-blocking — never fails lead completion!).
+      let congratsPayload: any = null;
+      let emailResult: { sent: boolean; email?: string; error?: string; skipped?: boolean } | null = null;
+      try {
+        const ensuredCongrats = await ensureLeadCongrats(lead.id, { resetPopupSeen: true });
+        if (ensuredCongrats) {
+          congratsPayload = ensuredCongrats.congratsPayload;
+          const sendEmailFlag = body?.send_congrats_email !== false;
+          if (sendEmailFlag) {
+            const recipient = getAgentNotificationEmail(ensuredCongrats.agentProfile || {});
+            if (!recipient) {
+              emailResult = { sent: false, skipped: true, error: "No email configured for this agent." };
+              await SalesLead.updateOne(
+                { id: lead.id },
+                { $set: { congrats_email_status: "skipped", congrats_email_error: "No email configured" } }
+              );
+              congratsPayload.congrats_email_status = "skipped";
+            } else {
+              const mail = await sendAgentLeadCongratsEmail({
+                to: recipient,
+                agent: {
+                  id: ensuredCongrats.congratsPayload.agent.id,
+                  name: ensuredCongrats.congratsPayload.agent.name,
+                  agent_code: ensuredCongrats.congratsPayload.agent.agent_code,
+                  avatar_url: ensuredCongrats.congratsPayload.agent.avatar_url,
+                  anime_avatar_id: ensuredCongrats.congratsPayload.agent.anime_avatar_id,
+                  tier_label: ensuredCongrats.congratsPayload.agent.tier?.label,
+                },
+                lead: {
+                  lead_code: ensuredCongrats.congratsPayload.lead_code,
+                  congrats_code: ensuredCongrats.congratsPayload.congrats_code,
+                  pharmacy_name: ensuredCongrats.congratsPayload.pharmacy_name,
+                  client_name: ensuredCongrats.congratsPayload.client_name,
+                  city: ensuredCongrats.congratsPayload.city,
+                  deal_amount: ensuredCongrats.congratsPayload.deal_amount,
+                  commission_pct: ensuredCongrats.congratsPayload.commission_pct,
+                  commission_amount: ensuredCongrats.congratsPayload.commission_amount,
+                  verified_days: ensuredCongrats.congratsPayload.verified_days,
+                  verified_seats: ensuredCongrats.congratsPayload.verified_seats,
+                  completed_at: ensuredCongrats.congratsPayload.completed_at,
+                },
+                stats: ensuredCongrats.stats,
+              });
+              emailResult = mail;
+              await SalesLead.updateOne(
+                { id: lead.id },
+                {
+                  $set: {
+                    congrats_email_status: mail.sent ? "sent" : "failed",
+                    congrats_email_recipient: recipient,
+                    ...(mail.sent
+                      ? { congrats_email_sent_at: new Date(), congrats_email_error: null }
+                      : { congrats_email_error: mail.error || "SMTP failed" }),
+                  },
+                  $inc: { congrats_email_count: 1 },
+                }
+              );
+              congratsPayload.congrats_email_status = mail.sent ? "sent" : "failed";
+              congratsPayload.congrats_email_recipient = recipient;
+              if (mail.sent) congratsPayload.congrats_email_sent_at = new Date().toISOString();
+            }
+          }
+        }
+      } catch (e: any) {
+        console.warn("[sales-leads] congrats post-hook error:", e?.message || e);
+      }
+
       return NextResponse.json({
         ok: true,
         lead: lead.toJSON(),
@@ -175,6 +249,8 @@ export async function PATCH(req: NextRequest) {
           seats: lic.seats,
           is_trial: false,
         },
+        congrats: congratsPayload,
+        email_result: emailResult,
       });
     }
 
@@ -294,6 +370,23 @@ export async function PATCH(req: NextRequest) {
       });
 
       return NextResponse.json({ ok: true, expires_at: lic.expires_at });
+    }
+
+    if (action === "update_follow_up") {
+      if (body?.follow_up_date === null || body?.follow_up_date === "") {
+        lead.follow_up_date = null;
+      } else if (body?.follow_up_date) {
+        const dt = new Date(body.follow_up_date);
+        if (!Number.isNaN(dt.getTime())) lead.follow_up_date = dt;
+      }
+      if (body?.mark_contacted) {
+        lead.last_contacted_at = now;
+      }
+      if (typeof body?.admin_notes === "string") {
+        lead.admin_notes = body.admin_notes.trim();
+      }
+      await lead.save();
+      return NextResponse.json({ ok: true, lead: lead.toJSON() });
     }
 
     return NextResponse.json({ ok: false, error: "Unsupported lead action." }, { status: 400 });

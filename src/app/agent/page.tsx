@@ -29,14 +29,22 @@ import {
   TrendingUp,
   Play,
   Sparkles,
+  Trophy,
+  FileText,
+  Settings,
+  Target,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { AgentAvatar } from "@/components/agents/AgentAvatar";
+import { LeadCongratsModal, type LeadCongratsData } from "@/components/agents/LeadCongratsModal";
+import { AgentPayoutVoucherModal } from "@/components/agents/AgentPayoutVoucherModal";
+import { AgentProfileSettingsTab } from "@/components/agents/AgentProfileSettingsTab";
 
-type AgentTab = "trial" | "leads" | "commission";
+type AgentTab = "trial" | "leads" | "commission" | "profile";
 type LeadFilter = "all" | "coming_lead" | "completed" | "expired";
 
 interface AgentInfo {
@@ -44,12 +52,34 @@ interface AgentInfo {
   agent_code: string;
   name: string;
   email: string;
+  notification_email?: string;
+  effective_notification_email?: string;
   phone: string | null;
   city: string | null;
+  cnic?: string;
+  designation?: string;
+  avatar_url?: string | null;
+  anime_avatar_id?: string | null;
+  resolved_avatar?: string;
+  tier?: { id: string; label: string; color: string; nextAt: number | null };
+  monthly_target_deals?: number;
+  monthly_target_revenue?: number;
+  this_month_deals?: number;
+  this_month_revenue?: number;
   status: string;
   default_commission_pct: number;
   payout_account: string | null;
   joined_at: string;
+}
+
+interface LeaderboardEntry {
+  rank: number;
+  agent_code: string;
+  name: string;
+  deals: number;
+  revenue: number;
+  resolved_avatar: string;
+  is_self: boolean;
 }
 
 interface AgentSummary {
@@ -89,12 +119,16 @@ interface AgentLeadRow {
   rejected_reason: string | null;
   admin_notes: string;
   agent_notes: string;
+  congrats_code?: string | null;
+  congrats_email_status?: string;
+  follow_up_date?: string | null;
   created_at: string;
 }
 
 interface AgentPayoutRow {
   id: string;
   payout_code: string;
+  voucher_number?: string | null;
   amount: number;
   method: string;
   reference: string;
@@ -152,7 +186,15 @@ export default function SalesAgentPanelPage() {
   const [summary, setSummary] = useState<AgentSummary | null>(null);
   const [leads, setLeads] = useState<AgentLeadRow[]>([]);
   const [payouts, setPayouts] = useState<AgentPayoutRow[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Auto-celebration popup queue & voucher viewer
+  const [congratsQueue, setCongratsQueue] = useState<LeadCongratsData[]>([]);
+  const [congratsIdx, setCongratsIdx] = useState(0);
+  const [congratsOpen, setCongratsOpen] = useState(false);
+  const [congratsFromAutoQueue, setCongratsFromAutoQueue] = useState(false);
+  const [voucherPayoutId, setVoucherPayoutId] = useState<string | null>(null);
 
   // New 3-Day Trial Form
   const [clientName, setClientName] = useState("");
@@ -185,12 +227,77 @@ export default function SalesAgentPanelPage() {
       setSummary(data.summary);
       setLeads(data.leads || []);
       setPayouts(data.payouts || []);
+      setLeaderboard(data.leaderboard || []);
+      const pending: LeadCongratsData[] = Array.isArray(data.pending_congrats)
+        ? data.pending_congrats
+        : [];
+      if (pending.length > 0 && !congratsOpen) {
+        setCongratsQueue(pending);
+        setCongratsIdx(0);
+        setCongratsFromAutoQueue(true);
+        setCongratsOpen(true);
+      }
     } catch (err: any) {
       setErrorMsg(err?.message || "Could not load your panel");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [congratsOpen]);
+
+  const ackCongratsLead = async (leadId: string) => {
+    try {
+      await fetch(`/api/agent/leads/${encodeURIComponent(leadId)}/ack-congrats`, {
+        method: "POST",
+      });
+    } catch {
+      // non-fatal
+    }
+  };
+
+  const handleCloseCongrats = async () => {
+    const current = congratsQueue[congratsIdx];
+    setCongratsOpen(false);
+    if (congratsFromAutoQueue && current?.lead_id) {
+      // Acknowledge current & remaining auto-queued celebrations cleanly
+      await Promise.all(
+        congratsQueue.slice(congratsIdx).map((c) => ackCongratsLead(c.lead_id))
+      );
+      setCongratsQueue([]);
+      setCongratsIdx(0);
+      setCongratsFromAutoQueue(false);
+    }
+  };
+
+  const handleNextCongrats = async () => {
+    const current = congratsQueue[congratsIdx];
+    if (congratsFromAutoQueue && current?.lead_id) {
+      await ackCongratsLead(current.lead_id);
+    }
+    if (congratsIdx + 1 < congratsQueue.length) {
+      setCongratsIdx((i) => i + 1);
+    } else {
+      setCongratsOpen(false);
+      setCongratsQueue([]);
+      setCongratsIdx(0);
+      setCongratsFromAutoQueue(false);
+    }
+  };
+
+  const handleViewLeadCongrats = async (leadId: string) => {
+    try {
+      const res = await fetch(`/api/admin/sales-leads/${encodeURIComponent(leadId)}/congrats`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Could not load congrats card");
+      setCongratsQueue([data.congrats]);
+      setCongratsIdx(0);
+      setCongratsFromAutoQueue(false);
+      setCongratsOpen(true);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load celebration card");
+    }
+  };
 
   useEffect(() => {
     void loadDashboard();
@@ -371,9 +478,18 @@ export default function SalesAgentPanelPage() {
       <header className="sticky top-0 z-30 bg-gradient-to-br from-[#D85A30] via-[#C94B22] to-[#A83816] text-white px-4 pt-4 pb-4 shadow-md">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="h-10 w-10 rounded-xl bg-white/15 border border-white/25 backdrop-blur flex items-center justify-center font-extrabold text-lg shrink-0">
-              A
-            </div>
+            <button
+              type="button"
+              onClick={() => setTab("profile")}
+              className="shrink-0 rounded-full focus:outline-none"
+              title="Open Profile & DP Settings"
+            >
+              <AgentAvatar
+                agent={agent || { name: "Sales Agent", agent_code: "AGT" }}
+                size={42}
+                ringColor="rgba(255,255,255,0.75)"
+              />
+            </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-sm truncate">{agent?.name || "Sales Agent"}</span>
@@ -902,6 +1018,16 @@ export default function SalesAgentPanelPage() {
 
                       {/* Thumb-Friendly Actions */}
                       <div className="flex flex-wrap gap-2">
+                        {row.status === "completed" && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="flex-1 h-9 rounded-xl text-xs font-bold bg-gradient-to-r from-[#D85A30] to-emerald-600 text-white"
+                            onClick={() => void handleViewLeadCongrats(row.id)}
+                          >
+                            <Trophy className="h-3.5 w-3.5 mr-1" /> Congrats Card
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           size="sm"
@@ -977,12 +1103,18 @@ export default function SalesAgentPanelPage() {
             <div className="rounded-2xl border bg-white dark:bg-zinc-900 p-4 space-y-3 shadow-2xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="h-11 w-11 rounded-2xl bg-orange-100 dark:bg-orange-950/60 text-[#D85A30] flex items-center justify-center shrink-0">
-                    <IdCard className="h-5 w-5" />
-                  </div>
+                  <AgentAvatar
+                    agent={agent || { name: "Agent", agent_code: "AGT" }}
+                    size={46}
+                    ringColor={agent?.tier?.color || "#D85A30"}
+                  />
                   <div className="min-w-0">
-                    <div className="font-bold text-sm truncate">{agent?.name || "—"}</div>
-                    <div className="text-xs text-muted-foreground truncate">{agent?.email || "—"}</div>
+                    <div className="font-bold text-sm truncate flex items-center gap-1.5">
+                      {agent?.name || "—"}
+                    </div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {agent?.tier?.label || "Sales Executive"} · {agent?.email || "—"}
+                    </div>
                   </div>
                 </div>
                 {agent?.agent_code && (
@@ -991,6 +1123,32 @@ export default function SalesAgentPanelPage() {
                   </span>
                 )}
               </div>
+
+              {(agent?.monthly_target_deals ?? 0) > 0 && (
+                <div className="rounded-xl bg-slate-50 dark:bg-zinc-950 border p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="flex items-center gap-1 text-[#D85A30]">
+                      <Target className="h-3.5 w-3.5" /> Monthly Deals Target
+                    </span>
+                    <span className="tabular-nums">
+                      {agent?.this_month_deals ?? 0} / {agent?.monthly_target_deals}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#D85A30] to-emerald-500 transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            ((agent?.this_month_deals ?? 0) / Math.max(1, agent?.monthly_target_deals || 1)) * 100
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-2 pt-2 border-t text-xs">
                 <div>
@@ -1109,9 +1267,9 @@ export default function SalesAgentPanelPage() {
                       className="rounded-xl border bg-white dark:bg-zinc-900 p-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-mono text-[10px] font-bold text-sky-700 dark:text-sky-400">
-                            {p.payout_code}
+                            {p.voucher_number || p.payout_code}
                           </span>
                           <span className="text-xs font-bold">{p.method}</span>
                         </div>
@@ -1121,21 +1279,93 @@ export default function SalesAgentPanelPage() {
                           {p.notes ? ` · ${p.notes}` : ""}
                         </div>
                       </div>
-                      <div className="text-sm font-extrabold text-sky-700 dark:text-sky-400 tabular-nums shrink-0">
-                        {formatPkr(p.amount)}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-sm font-extrabold text-sky-700 dark:text-sky-400 tabular-nums">
+                          {formatPkr(p.amount)}
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 rounded-lg text-[11px] px-2 font-bold text-emerald-700 border-emerald-200"
+                          onClick={() => setVoucherPayoutId(p.id)}
+                        >
+                          <FileText className="h-3 w-3 mr-1" /> PDF
+                        </Button>
                       </div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
+
+            {/* Mini Sales Leaderboard */}
+            {leaderboard.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground px-1 flex items-center gap-1.5">
+                  <Trophy className="h-3.5 w-3.5 text-amber-500" /> Top Agents Leaderboard
+                </h3>
+                <div className="space-y-1.5">
+                  {leaderboard.map((item) => (
+                    <div
+                      key={item.agent_code}
+                      className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${
+                        item.is_self
+                          ? "bg-orange-50/70 dark:bg-orange-950/30 border-[#D85A30]/50"
+                          : "bg-white dark:bg-zinc-900"
+                      }`}
+                    >
+                      <span
+                        className={`h-6 w-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
+                          item.rank === 1
+                            ? "bg-amber-400 text-zinc-900"
+                            : item.rank === 2
+                            ? "bg-slate-300 text-zinc-900"
+                            : "bg-orange-200 text-zinc-900"
+                        }`}
+                      >
+                        {item.rank}
+                      </span>
+                      <AgentAvatar
+                        agent={{
+                          name: item.name,
+                          agent_code: item.agent_code,
+                          resolved_avatar: item.resolved_avatar,
+                        }}
+                        size={32}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-bold truncate">
+                          {item.name} {item.is_self ? "(You)" : ""}
+                        </div>
+                        <div className="text-[10.5px] text-muted-foreground font-mono">
+                          {item.agent_code}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-xs font-extrabold text-emerald-700 tabular-nums">
+                          {item.deals} deals
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+        )}
+
+        {/* ============================================================= */}
+        {/* TAB 4: PROFILE, DP, ANIME AVATAR, EMAIL & PASSWORD SETTINGS   */}
+        {/* ============================================================= */}
+        {tab === "profile" && agent && (
+          <AgentProfileSettingsTab agent={agent} onUpdated={loadDashboard} />
         )}
       </main>
 
-      {/* Fixed Mobile-First Bottom Navigation */}
-      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-40 border-t bg-white/95 dark:bg-zinc-900/95 backdrop-blur px-3 py-2 shadow-[0_-6px_24px_-12px_rgba(15,23,42,0.2)]">
-        <div className="grid grid-cols-3 gap-1.5">
+      {/* Fixed Mobile-First Bottom Navigation (4 Tabs) */}
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-40 border-t bg-white/95 dark:bg-zinc-900/95 backdrop-blur px-2.5 py-2 shadow-[0_-6px_24px_-12px_rgba(15,23,42,0.2)]">
+        <div className="grid grid-cols-4 gap-1">
           <button
             type="button"
             onClick={() => setTab("trial")}
@@ -1146,7 +1376,7 @@ export default function SalesAgentPanelPage() {
             }`}
           >
             <Zap className="h-5 w-5" />
-            <span className="text-[11px] mt-0.5">3-Day Trial</span>
+            <span className="text-[10.5px] mt-0.5">3-Day Trial</span>
           </button>
 
           <button
@@ -1159,9 +1389,9 @@ export default function SalesAgentPanelPage() {
             }`}
           >
             <ClipboardList className="h-5 w-5" />
-            <span className="text-[11px] mt-0.5">My Leads</span>
+            <span className="text-[10.5px] mt-0.5">My Leads</span>
             {(summary?.coming_leads ?? 0) > 0 && (
-              <span className="absolute top-1 right-6 h-4 min-w-4 px-1 rounded-full bg-[#D85A30] text-white text-[9px] font-bold flex items-center justify-center">
+              <span className="absolute top-1 right-4 h-4 min-w-4 px-1 rounded-full bg-[#D85A30] text-white text-[9px] font-bold flex items-center justify-center">
                 {summary?.coming_leads}
               </span>
             )}
@@ -1177,10 +1407,42 @@ export default function SalesAgentPanelPage() {
             }`}
           >
             <Wallet className="h-5 w-5" />
-            <span className="text-[11px] mt-0.5">Commission</span>
+            <span className="text-[10.5px] mt-0.5">Commission</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab("profile")}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+              tab === "profile"
+                ? "bg-orange-50 dark:bg-orange-950/50 text-[#D85A30] font-bold"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Settings className="h-5 w-5" />
+            <span className="text-[10.5px] mt-0.5">Profile</span>
           </button>
         </div>
       </nav>
+
+      {/* Auto-Opening Celebratory Lead Completion Popup */}
+      <LeadCongratsModal
+        open={congratsOpen}
+        data={congratsQueue[congratsIdx] || null}
+        mode="agent"
+        queueIndex={congratsIdx}
+        queueTotal={congratsQueue.length}
+        onClose={() => void handleCloseCongrats()}
+        onNext={() => void handleNextCongrats()}
+      />
+
+      {/* Official Commission Payout Voucher Modal (Print / PDF Download) */}
+      <AgentPayoutVoucherModal
+        open={Boolean(voucherPayoutId)}
+        payoutId={voucherPayoutId}
+        canEmail={false}
+        onClose={() => setVoucherPayoutId(null)}
+      />
     </div>
   );
 }

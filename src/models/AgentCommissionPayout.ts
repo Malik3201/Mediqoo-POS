@@ -14,6 +14,23 @@ export interface IAgentCommissionPayout extends Document {
   paid_at: Date;
   recorded_by: string;
   recorded_by_name: string;
+  /** Official Agent Payout Voucher number (e.g. APV-2026-0001). */
+  voucher_number?: string | null;
+  voucher_issued_at?: Date | null;
+  voucher_generated_by?: string | null;
+  verification_hash?: string | null;
+  payout_account_snapshot?: string;
+  period_label?: string;
+  linked_lead_ids?: string[];
+  earned_snapshot?: number | null;
+  paid_before_snapshot?: number | null;
+  balance_before?: number | null;
+  balance_after?: number | null;
+  email_status?: "not_sent" | "sent" | "failed" | "skipped";
+  email_sent_at?: Date | null;
+  email_recipient?: string | null;
+  email_error?: string | null;
+  email_attempt_count?: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -32,6 +49,26 @@ const AgentCommissionPayoutSchema = new Schema<IAgentCommissionPayout>(
     paid_at: { type: Date, default: Date.now },
     recorded_by: { type: String, required: true },
     recorded_by_name: { type: String, required: true },
+    voucher_number: { type: String, unique: true, sparse: true, index: true },
+    voucher_issued_at: { type: Date, default: null },
+    voucher_generated_by: { type: String, default: null },
+    verification_hash: { type: String, default: null },
+    payout_account_snapshot: { type: String, default: "" },
+    period_label: { type: String, default: "" },
+    linked_lead_ids: { type: [String], default: [] },
+    earned_snapshot: { type: Number, default: null },
+    paid_before_snapshot: { type: Number, default: null },
+    balance_before: { type: Number, default: null },
+    balance_after: { type: Number, default: null },
+    email_status: {
+      type: String,
+      enum: ["not_sent", "sent", "failed", "skipped"],
+      default: "not_sent",
+    },
+    email_sent_at: { type: Date, default: null },
+    email_recipient: { type: String, default: null },
+    email_error: { type: String, default: null },
+    email_attempt_count: { type: Number, default: 0 },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

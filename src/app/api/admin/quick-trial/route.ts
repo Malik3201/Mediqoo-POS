@@ -640,6 +640,57 @@ export async function PATCH(req: NextRequest) {
         linkedLead.completed_by = actor.userId;
         linkedLead.completed_by_name = actor.name;
         await linkedLead.save();
+        if (dealAmt > 0) {
+          try {
+            const { ensureLeadCongrats } = await import("@/lib/agent-voucher-service");
+            const { sendAgentLeadCongratsEmail } = await import("@/lib/agent-emails");
+            const { getAgentNotificationEmail } = await import("@/lib/sales-agents");
+            const ensured = await ensureLeadCongrats(linkedLead.id, { resetPopupSeen: true });
+            const recipient = ensured ? getAgentNotificationEmail(ensured.agentProfile || {}) : "";
+            if (ensured && recipient) {
+              const mail = await sendAgentLeadCongratsEmail({
+                to: recipient,
+                agent: {
+                  id: ensured.congratsPayload.agent.id,
+                  name: ensured.congratsPayload.agent.name,
+                  agent_code: ensured.congratsPayload.agent.agent_code,
+                  avatar_url: ensured.congratsPayload.agent.avatar_url,
+                  anime_avatar_id: ensured.congratsPayload.agent.anime_avatar_id,
+                  tier_label: ensured.congratsPayload.agent.tier?.label,
+                },
+                lead: {
+                  lead_code: ensured.congratsPayload.lead_code,
+                  congrats_code: ensured.congratsPayload.congrats_code,
+                  pharmacy_name: ensured.congratsPayload.pharmacy_name,
+                  client_name: ensured.congratsPayload.client_name,
+                  city: ensured.congratsPayload.city,
+                  deal_amount: ensured.congratsPayload.deal_amount,
+                  commission_pct: ensured.congratsPayload.commission_pct,
+                  commission_amount: ensured.congratsPayload.commission_amount,
+                  verified_days: ensured.congratsPayload.verified_days,
+                  verified_seats: ensured.congratsPayload.verified_seats,
+                  completed_at: ensured.congratsPayload.completed_at,
+                },
+                stats: ensured.stats,
+              });
+              await SalesLead.updateOne(
+                { id: linkedLead.id },
+                {
+                  $set: {
+                    congrats_email_status: mail.sent ? "sent" : "failed",
+                    congrats_email_recipient: recipient,
+                    ...(mail.sent
+                      ? { congrats_email_sent_at: new Date(), congrats_email_error: null }
+                      : { congrats_email_error: mail.error || "SMTP failed" }),
+                  },
+                  $inc: { congrats_email_count: 1 },
+                }
+              );
+            }
+          } catch {
+            // non-blocking
+          }
+        }
       }
       summary = `Converted trial license ${lic.license_key} to Full Active License (${days} days, ${allocatedSeats} ${allocatedSeats === 1 ? "seat" : "seats"})`;
     } else if (action === "update_seats") {

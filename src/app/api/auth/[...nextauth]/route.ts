@@ -109,7 +109,7 @@ const handler = NextAuth({
     strategy: "jwt",
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger }) {
       if (user) {
         const u = user as any;
         token.id = u.id;
@@ -121,6 +121,21 @@ const handler = NextAuth({
         (token as any).isSalesAgent = Boolean(u.isSalesAgent || u.role === "sales_agent");
         (token as any).agentCode = u.agentCode || null;
         (token as any).permissions = Array.isArray(u.permissions) ? u.permissions : [];
+      } else if (trigger === "update" && token.id && token.id !== "master-admin") {
+        // Safely reload fresh email/name/agentCode from MongoDB (never trusts client-supplied fields).
+        try {
+          await connectToDatabase();
+          const fresh: any = await Profile.findOne({ id: String(token.id) })
+            .select("name email agent_code status")
+            .lean();
+          if (fresh && fresh.status !== "disabled") {
+            token.name = fresh.name;
+            token.email = fresh.email;
+            (token as any).agentCode = fresh.agent_code || (token as any).agentCode || null;
+          }
+        } catch {
+          // Non-fatal
+        }
       }
       return token;
     },

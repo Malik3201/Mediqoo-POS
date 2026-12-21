@@ -36,6 +36,19 @@ export interface ISalesLead extends Document {
   rejected_reason?: string | null;
   admin_notes?: string;
   agent_notes?: string;
+  /** Optional CRM next follow-up date. */
+  follow_up_date?: Date | null;
+  last_contacted_at?: Date | null;
+  /** Celebration certificate code (e.g. CGR-0001). */
+  congrats_code?: string | null;
+  congrats_generated_at?: Date | null;
+  /** Null until the agent views/dismisses the congratulations popup in /agent. */
+  congrats_popup_seen_at?: Date | null;
+  congrats_email_status?: "not_sent" | "sent" | "failed" | "skipped";
+  congrats_email_sent_at?: Date | null;
+  congrats_email_recipient?: string | null;
+  congrats_email_error?: string | null;
+  congrats_email_count?: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -74,6 +87,20 @@ const SalesLeadSchema = new Schema<ISalesLead>(
     rejected_reason: { type: String, default: null },
     admin_notes: { type: String, default: "" },
     agent_notes: { type: String, default: "" },
+    follow_up_date: { type: Date, default: null },
+    last_contacted_at: { type: Date, default: null },
+    congrats_code: { type: String, unique: true, sparse: true, index: true },
+    congrats_generated_at: { type: Date, default: null },
+    congrats_popup_seen_at: { type: Date, default: null },
+    congrats_email_status: {
+      type: String,
+      enum: ["not_sent", "sent", "failed", "skipped"],
+      default: "not_sent",
+    },
+    congrats_email_sent_at: { type: Date, default: null },
+    congrats_email_recipient: { type: String, default: null },
+    congrats_email_error: { type: String, default: null },
+    congrats_email_count: { type: Number, default: 0 },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

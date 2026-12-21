@@ -5,6 +5,22 @@ export interface IProfile extends Document {
   id: string; // Same as the User's ID in Auth
   name: string;
   email: string;
+  /** Optional dedicated email address where Sales Agents receive congratulations & payout voucher emails. */
+  notification_email?: string;
+  /** Custom profile photo URL (R2 or data URL fallback). */
+  avatar_url?: string;
+  /** Selected illustrated anime avatar ID used when no custom photo is uploaded. */
+  anime_avatar_id?: string;
+  /** Optional designation displayed on agent vouchers & certificates. */
+  designation?: string;
+  /** Optional CNIC / national ID reference for payout voucher verification. */
+  cnic?: string;
+  /** Optional monthly completed-deal target set by Super Admin. */
+  monthly_target_deals?: number;
+  /** Optional monthly confirmed-sales revenue target (PKR). */
+  monthly_target_revenue?: number;
+  /** Optional manual commission tier label override. */
+  commission_tier?: string;
   password_hash?: string;
   status?: "active" | "disabled";
   /** Auto-assigned code for Sales Agent accounts (e.g. AGT-0001). */
@@ -28,6 +44,14 @@ const ProfileSchema = new Schema<IProfile>(
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
     email: { type: String, required: true, unique: true },
+    notification_email: { type: String, default: undefined },
+    avatar_url: { type: String, default: undefined },
+    anime_avatar_id: { type: String, default: undefined },
+    designation: { type: String, default: undefined },
+    cnic: { type: String, default: undefined },
+    monthly_target_deals: { type: Number, default: 0 },
+    monthly_target_revenue: { type: Number, default: 0 },
+    commission_tier: { type: String, default: undefined },
     password_hash: { type: String },
     status: { type: String, enum: ["active", "disabled"], default: "active" },
     agent_code: { type: String, unique: true, sparse: true, index: true },
