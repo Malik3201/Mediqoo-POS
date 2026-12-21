@@ -22,11 +22,38 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS });
 }
 
-async function resolveGeminiApiKey(): Promise<string | null> {
-  const envKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
-  if (envKey) return envKey;
+async function resolveGeminiConfig(): Promise<{ apiKey: string; model: string } | null> {
+  // 1. Prioritize Admin-managed DB key (`provider_label: "gemini_live"`) so edits/deletes take effect instantly!
+  try {
+    await connectToDatabase();
+    const dedicated: any = await AiCredential.findOne({ provider_label: "gemini_live" })
+      .select("+encrypted_key")
+      .sort({ updated_at: -1 })
+      .lean();
+    if (dedicated) {
+      if (!dedicated.enabled) {
+        // Explicitly disabled by Super Admin — do NOT bypass via env fallback
+        return null;
+      }
+      const key = decryptApiKey(dedicated.encrypted_key);
+      if (key) {
+        return {
+          apiKey: key,
+          model: String(dedicated.default_model || DEFAULT_GEMINI_LIVE_MODEL).trim(),
+        };
+      }
+    }
+  } catch {
+    // non-fatal DB check
+  }
 
-  // Also check Super Admin's encrypted AiCredential pool for any enabled Gemini key
+  // 2. Fallback: Vercel env variable
+  const envKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
+  if (envKey) {
+    return { apiKey: envKey, model: DEFAULT_GEMINI_LIVE_MODEL };
+  }
+
+  // 3. Secondary fallback: any general enabled Gemini credential in AiCredential pool
   try {
     await connectToDatabase();
     const creds: any[] = await AiCredential.find({
@@ -45,8 +72,9 @@ async function resolveGeminiApiKey(): Promise<string | null> {
     for (const c of creds) {
       try {
         const key = decryptApiKey(c.encrypted_key);
-        if (key && key.startsWith("AIza")) return key;
-        if (key && key.length > 24) return key;
+        if (key && key.length > 24) {
+          return { apiKey: key, model: String(c.default_model || DEFAULT_GEMINI_LIVE_MODEL).trim() };
+        }
       } catch {
         // skip undecryptable credential
       }
@@ -91,23 +119,24 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const apiKey = await resolveGeminiApiKey();
-  if (!apiKey) {
+  const cfg = await resolveGeminiConfig();
+  if (!cfg) {
     return NextResponse.json(
       {
         ok: true,
         configured: false,
         mode: "gateway_fallback",
-        message: "Gemini Live API key is not configured yet — running built-in Neural Voice Call mode.",
+        message: "Gemini Live API key is not configured or disabled — running built-in Neural Voice Call mode.",
       },
       { status: 200, headers: CORS }
     );
   }
 
+  const apiKey = cfg.apiKey;
   const requestedModel =
     typeof body?.model === "string" && body.model.startsWith("models/gemini-")
       ? body.model.trim()
-      : DEFAULT_GEMINI_LIVE_MODEL;
+      : cfg.model;
 
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
   const newSessionExpireAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();

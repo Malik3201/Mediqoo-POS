@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertsTab } from "@/components/ai-management/alerts-tab";
+import { GeminiLiveTab } from "@/components/ai-management/gemini-live-tab";
 import { KeysTab } from "@/components/ai-management/keys-tab";
 import { LimitsTab } from "@/components/ai-management/limits-tab";
 import { ModelsTab } from "@/components/ai-management/models-tab";
@@ -17,6 +18,7 @@ import { UsageTab } from "@/components/ai-management/usage-tab";
 const TABS = [
   { value: "overview", label: "Overview" },
   { value: "keys", label: "API Keys" },
+  { value: "gemini-live", label: "Gemini Live Voice" },
   { value: "models", label: "Models & Routing" },
   { value: "limits", label: "Pharmacy Limits" },
   { value: "usage", label: "Usage & Analytics" },
@@ -73,6 +75,9 @@ function AiManagement() {
           </TabsContent>
           <TabsContent value="keys">
             <KeysTab />
+          </TabsContent>
+          <TabsContent value="gemini-live">
+            <GeminiLiveTab />
           </TabsContent>
           <TabsContent value="models">
             <ModelsTab />
