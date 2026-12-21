@@ -86,9 +86,40 @@ async function resolveGeminiConfig(): Promise<{ apiKey: string; model: string } 
   return null;
 }
 
+const ALLOWED_VOICES = new Set([
+  "Aoede",
+  "Kore",
+  "Leda",
+  "Zephyr",
+  "Puck",
+  "Charon",
+  "Fenrir",
+  "Orus",
+]);
+
+function sanitizeTools(raw: unknown): Array<{ name: string; description: string; parameters: Record<string, unknown> }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ name: string; description: string; parameters: Record<string, unknown> }> = [];
+  for (const item of raw.slice(0, 30)) {
+    if (!item || typeof item !== "object") continue;
+    const t = item as Record<string, unknown>;
+    const name = typeof t.name === "string" ? t.name.trim() : "";
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/.test(name)) continue;
+    const description = typeof t.description === "string" ? t.description.slice(0, 800) : "";
+    const params = t.parameters && typeof t.parameters === "object"
+      ? (t.parameters as Record<string, unknown>)
+      : { type: "OBJECT", properties: {} };
+    out.push({ name, description, parameters: params });
+  }
+  return out;
+}
+
 /**
  * Issues a short-lived ephemeral session token for Google Gemini Live API (native Urdu speech-to-speech).
  * - Never exposes the master GEMINI_API_KEY to any POS desktop terminal.
+ * - Embeds the terminal's live POS systemInstruction, tools, speechConfig & outputAudioTranscription directly
+ *   into `bidiGenerateContentSetup` on Google's token because `BidiGenerateContentConstrained` ignores client
+ *   setup fields whenever `bidiGenerateContentSetup` is set without a fieldMask!
  * - When no Gemini key is configured yet, cleanly returns `{ ok: true, configured: false, mode: "gateway_fallback" }`
  *   so Aiva seamlessly uses the built-in Mediqoo Neural Voice Call mode without errors.
  */
@@ -138,65 +169,170 @@ export async function POST(req: NextRequest) {
       ? body.model.trim()
       : cfg.model;
 
+  const clientSystemInstruction =
+    typeof body?.system_instruction === "string" ? body.system_instruction.trim().slice(0, 18_000) : "";
+  const clientTools = sanitizeTools(body?.tools);
+  const voiceName =
+    typeof body?.voice_name === "string" && ALLOWED_VOICES.has(body.voice_name)
+      ? body.voice_name
+      : "Aoede";
+
+  const hasClientSetup = clientSystemInstruction.length > 0 || clientTools.length > 0;
+  const baseSetup: Record<string, unknown> = {
+    model: requestedModel,
+  };
+  if (clientSystemInstruction) {
+    baseSetup.systemInstruction = { parts: [{ text: clientSystemInstruction }] };
+  }
+  if (clientTools.length > 0) {
+    baseSetup.tools = [{ functionDeclarations: clientTools }];
+  }
+
+  const speechConfig = {
+    voiceConfig: { prebuiltVoiceConfig: { voiceName } },
+  };
+
+  // Build resilient payload candidates so Google accepts the fullest supported setup cleanly.
+  const tokenPayloads: Array<{ label: string; extra: Record<string, unknown> }> = hasClientSetup
+    ? [
+        {
+          label: "full_no_thinking_with_transcripts",
+          extra: {
+            bidiGenerateContentSetup: {
+              ...baseSetup,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig,
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+              outputAudioTranscription: {},
+              inputAudioTranscription: {},
+            },
+          },
+        },
+        {
+          label: "full_with_transcripts",
+          extra: {
+            bidiGenerateContentSetup: {
+              ...baseSetup,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig,
+              },
+              outputAudioTranscription: {},
+              inputAudioTranscription: {},
+            },
+          },
+        },
+        {
+          label: "full_core",
+          extra: {
+            bidiGenerateContentSetup: {
+              ...baseSetup,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig,
+              },
+            },
+          },
+        },
+        {
+          label: "unconstrained_client_setup",
+          extra: {},
+        },
+      ]
+    : [
+        // Legacy POS clients that don't pass setup in the token request: DO NOT lock empty setup!
+        {
+          label: "legacy_unconstrained",
+          extra: {},
+        },
+        {
+          label: "legacy_model_only",
+          extra: {
+            bidiGenerateContentSetup: { model: requestedModel },
+            fieldMask: "model",
+          },
+        },
+        {
+          label: "legacy_minimal",
+          extra: {
+            bidiGenerateContentSetup: { model: requestedModel },
+          },
+        },
+      ];
+
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
   const newSessionExpireAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
 
+  let lastErrText = "";
+
   // Try official Gemini ephemeral token endpoint (v1beta, then v1alpha fallback for preview keys)
   for (const version of ["v1beta", "v1alpha"] as const) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/${version}/auth_tokens?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            uses: 1,
-            expireTime: expiresAt,
-            newSessionExpireTime: newSessionExpireAt,
-            bidiGenerateContentSetup: {
-              model: requestedModel,
-            },
-          }),
-          signal: AbortSignal.timeout(10_000),
-        }
-      );
+    let skipVersion = false;
+    for (const candidate of tokenPayloads) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/${version}/auth_tokens?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              uses: 1,
+              expireTime: expiresAt,
+              newSessionExpireTime: newSessionExpireAt,
+              ...candidate.extra,
+            }),
+            signal: AbortSignal.timeout(10_000),
+          }
+        );
 
-      if (!res.ok) {
-        const rawErr = await res.text().catch(() => "");
-        if (version === "v1beta" && res.status === 404) continue;
+        if (!res.ok) {
+          const rawErr = await res.text().catch(() => "");
+          lastErrText = scrubSecretsFromText(rawErr.slice(0, 220));
+          if (res.status === 404 && version === "v1beta") {
+            skipVersion = true;
+            break;
+          }
+          // Retry next lighter candidate only on 400 (schema/field unsupported on this API version/model)
+          if (res.status === 400) {
+            continue;
+          }
+          return NextResponse.json(
+            {
+              ok: true,
+              configured: false,
+              mode: "gateway_fallback",
+              message: lastErrText || "Gemini Live token endpoint returned an error.",
+            },
+            { status: 200, headers: CORS }
+          );
+        }
+
+        const data: any = await res.json().catch(() => null);
+        const token = String(data?.name || data?.token || "").trim();
+        if (!token) continue;
+
         return NextResponse.json(
           {
             ok: true,
-            configured: false,
-            mode: "gateway_fallback",
-            message: scrubSecretsFromText(rawErr.slice(0, 180)) || "Gemini Live token endpoint returned an error.",
+            configured: true,
+            mode: "gemini_live",
+            token,
+            api_version: version,
+            model: requestedModel,
+            setup_mode: candidate.label,
+            setup_locked: Boolean(candidate.extra.bidiGenerateContentSetup),
+            ws_url: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${version}.GenerativeService.BidiGenerateContentConstrained`,
+            expires_at: expiresAt,
           },
           { status: 200, headers: CORS }
         );
-      }
-
-      const data: any = await res.json().catch(() => null);
-      const token = String(data?.name || data?.token || "").trim();
-      if (!token) continue;
-
-      return NextResponse.json(
-        {
-          ok: true,
-          configured: true,
-          mode: "gemini_live",
-          token,
-          api_version: version,
-          model: requestedModel,
-          ws_url: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${version}.GenerativeService.BidiGenerateContentConstrained`,
-          expires_at: expiresAt,
-        },
-        { status: 200, headers: CORS }
-      );
-    } catch {
-      if (version === "v1alpha") {
+      } catch {
         break;
       }
     }
+    if (skipVersion) continue;
   }
 
   return NextResponse.json(
@@ -204,7 +340,7 @@ export async function POST(req: NextRequest) {
       ok: true,
       configured: false,
       mode: "gateway_fallback",
-      message: "Could not obtain Gemini Live session token; falling back to Neural Voice Call mode.",
+      message: lastErrText || "Could not obtain Gemini Live session token; falling back to Neural Voice Call mode.",
     },
     { status: 200, headers: CORS }
   );
