@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import AiCredential from "@/models/AiCredential";
 import { decryptApiKey, scrubSecretsFromText } from "@/lib/ai/crypto";
+import { getDrSaraQuotaStatus, recordDrSaraUsage } from "@/lib/ai/dr-sara-quota";
 import { clientIp, rateLimit } from "@/lib/ai/rate-limit";
 import { verifyVoiceAccess } from "@/lib/ai/voice";
 
@@ -183,7 +184,8 @@ function buildVisionPrompt(mode: "invoice" | "screenshot" | "auto", userPrompt: 
     `  ]\n` +
     `}\n` +
     `INVOICE EXTRACTION RULES:\n` +
-    `- Read EVERY medicine row carefully. Do NOT invent prices/batches that aren't printed (use null!).\n` +
+    `- Read EVERY medicine row carefully. OMIT null/empty optional fields to keep JSON compact and never truncate!\n` +
+    `- Do NOT invent prices/batches that aren't printed.\n` +
     `- Keep TP (Trade Price / Rate / Gross Price) separate from extra discount % and FOC bonus (free_qty).\n` +
     `- If bonus is shown as "10+1" or "B:1", set qty=10, free_qty=1.\n` +
     `- If extra discount (e.g. 2%, 5%, Dis%, Sp.Disc) appears separately from retail TP discount, put it in extra_discount_pct.\n\n` +
@@ -197,6 +199,31 @@ function buildVisionPrompt(mode: "invoice" | "screenshot" | "auto", userPrompt: 
     `}\n` +
     `Return ONLY valid JSON.`
   );
+}
+
+function repairTruncatedInvoiceJson(raw: string): any | null {
+  const start = raw.indexOf("{");
+  if (start < 0) return null;
+  let txt = raw.slice(start).trim();
+  // Try clean parse first
+  try { return JSON.parse(txt); } catch { /* continue */ }
+  const end = txt.lastIndexOf("}");
+  if (end > 0) {
+    try { return JSON.parse(txt.slice(0, end + 1)); } catch { /* continue */ }
+  }
+  // If truncated inside "items": [ { ... }, { ...
+  const itemsIdx = txt.indexOf('"items"');
+  if (itemsIdx > 0) {
+    const arrStart = txt.indexOf("[", itemsIdx);
+    if (arrStart > 0) {
+      const lastObjEnd = txt.lastIndexOf("}");
+      if (lastObjEnd > arrStart) {
+        const repaired = `${txt.slice(0, lastObjEnd + 1)}]}`;
+        try { return JSON.parse(repaired); } catch { /* ignore */ }
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -227,6 +254,27 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: auth.error, message: auth.message },
       { status: auth.status, headers: CORS }
+    );
+  }
+
+  // Dr. Sara Access & Daily Quota Gate
+  const quota = await getDrSaraQuotaStatus(auth.licenseId, auth.clientId, "vision");
+  if (!quota.enabled) {
+    return NextResponse.json(
+      { ok: false, blocked: true, error: "access_disabled", message: quota.exhaustedMessage },
+      { status: 403, headers: CORS }
+    );
+  }
+  if (quota.quotaExhausted) {
+    return NextResponse.json(
+      {
+        ok: false,
+        blocked: true,
+        quota_exhausted: true,
+        error: "quota_exhausted",
+        message: quota.exhaustedMessage,
+      },
+      { status: 200, headers: CORS }
     );
   }
 
@@ -274,8 +322,8 @@ export async function POST(req: NextRequest) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const generationConfig: Record<string, unknown> = {
-          temperature: 0.15,
-          maxOutputTokens: 2048,
+          temperature: 0.1,
+          maxOutputTokens: 8192,
         };
         if (!omitJsonMime) {
           generationConfig.responseMimeType = "application/json";
@@ -328,15 +376,7 @@ export async function POST(req: NextRequest) {
           break;
         }
 
-        let parsed: any = null;
-        try {
-          parsed = JSON.parse(textOut);
-        } catch {
-          const m = textOut.match(/\{[\s\S]*\}/);
-          if (m) {
-            try { parsed = JSON.parse(m[0]); } catch { /* ignore */ }
-          }
-        }
+        let parsed: any = repairTruncatedInvoiceJson(textOut);
 
         if (!parsed || typeof parsed !== "object") {
           return NextResponse.json(
@@ -345,15 +385,23 @@ export async function POST(req: NextRequest) {
               model,
               result: {
                 kind: "screenshot",
-                headline: "Image reviewed",
-                explanation: textOut.slice(0, 600),
-                steps: [],
-                suggested_route: null,
+                headline: "Could not parse invoice cleanly — please take a closer/clearer photo.",
+                explanation: "The photo was slightly blurry or had too many tiny rows. Try capturing one half at a time.",
+                steps: ["Capture closer photo with good lighting", "Send again to build Purchase Draft automatically"],
+                suggested_route: "purchases",
               },
             },
             { status: 200, headers: CORS }
           );
         }
+
+        // Record successful Vision scan usage atomically (keeps cost tracking exact!)
+        await recordDrSaraUsage({
+          licenseId: auth.licenseId,
+          clientId: auth.clientId,
+          visionScansDelta: 1,
+          requestsDelta: 1,
+        }).catch(() => {});
 
         return NextResponse.json({ ok: true, model, result: parsed }, { status: 200, headers: CORS });
       } catch (e: any) {

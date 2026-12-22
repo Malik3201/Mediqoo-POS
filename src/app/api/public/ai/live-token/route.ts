@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import AiCredential from "@/models/AiCredential";
 import { decryptApiKey, scrubSecretsFromText } from "@/lib/ai/crypto";
+import { getDrSaraQuotaStatus, recordDrSaraUsage } from "@/lib/ai/dr-sara-quota";
 import { clientIp, rateLimit } from "@/lib/ai/rate-limit";
 import { verifyVoiceAccess } from "@/lib/ai/voice";
 
@@ -147,6 +148,37 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: auth.error, message: auth.message },
       { status: auth.status, headers: CORS }
+    );
+  }
+
+  // Dr. Sara Access & Daily Quota Gate (NEVER opens paid Gemini session when blocked/exhausted!)
+  const quota = await getDrSaraQuotaStatus(auth.licenseId, auth.clientId, "voice");
+  if (!quota.enabled) {
+    return NextResponse.json(
+      {
+        ok: true,
+        configured: false,
+        blocked: true,
+        mode: "access_disabled",
+        message: quota.exhaustedMessage,
+      },
+      { status: 200, headers: CORS }
+    );
+  }
+  if (quota.quotaExhausted) {
+    return NextResponse.json(
+      {
+        ok: true,
+        configured: false,
+        blocked: true,
+        quota_exhausted: true,
+        mode: "quota_exhausted",
+        exhausted_message: quota.exhaustedMessage,
+        is_free_trial: quota.isFreeTrial,
+        remaining_voice_seconds: 0,
+        message: quota.exhaustedMessage,
+      },
+      { status: 200, headers: CORS }
     );
   }
 
@@ -340,6 +372,14 @@ export async function POST(req: NextRequest) {
         const token = String(data?.name || data?.token || "").trim();
         if (!token) continue;
 
+        // Count session initiation atomically so Admin sees real session counts
+        await recordDrSaraUsage({
+          licenseId: auth.licenseId,
+          clientId: auth.clientId,
+          sessionStarted: true,
+          requestsDelta: 1,
+        }).catch(() => {});
+
         return NextResponse.json(
           {
             ok: true,
@@ -352,6 +392,12 @@ export async function POST(req: NextRequest) {
             setup_locked: Boolean(candidate.extra.bidiGenerateContentSetup),
             ws_url: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${version}.GenerativeService.BidiGenerateContentConstrained`,
             expires_at: expiresAt,
+            remaining_voice_seconds: quota.remaining.voiceSeconds,
+            plan_name: quota.planName,
+            is_free_trial: quota.isFreeTrial,
+            exhausted_message: quota.isFreeTrial
+              ? "Dear Owner, mera Free quota khatam ho gaya hai, main mazeed kaam ya aap se baat nahi kar sakti. Mera mazeed quota lene ke liye customer support se contact karein."
+              : "Dear Owner, aaj ka aap ka daily Dr. Sara quota khatam ho gaya hai. Kal phir refresh ho jayega, ya plan upgrade ke liye customer support se contact karein.",
           },
           { status: 200, headers: CORS }
         );
