@@ -192,9 +192,36 @@ export async function POST(req: NextRequest) {
     voiceConfig: { prebuiltVoiceConfig: { voiceName } },
   };
 
+  // Snappier turn-taking VAD so Dr. Sara starts replying in ~420ms instead of 2–3s!
+  const fastVadConfig = {
+    automaticActivityDetection: {
+      disabled: false,
+      startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+      endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
+      prefixPaddingMs: 120,
+      silenceDurationMs: 420,
+    },
+  };
+
   // Build resilient payload candidates so Google accepts the fullest supported setup cleanly.
   const tokenPayloads: Array<{ label: string; extra: Record<string, unknown> }> = hasClientSetup
     ? [
+        {
+          label: "full_fast_vad_no_thinking_with_transcripts",
+          extra: {
+            bidiGenerateContentSetup: {
+              ...baseSetup,
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig,
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+              realtimeInputConfig: fastVadConfig,
+              outputAudioTranscription: {},
+              inputAudioTranscription: {},
+            },
+          },
+        },
         {
           label: "full_no_thinking_with_transcripts",
           extra: {

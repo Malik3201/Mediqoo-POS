@@ -8,11 +8,72 @@ import { verifyVoiceAccess } from "@/lib/ai/voice";
 export const maxDuration = 45;
 export const dynamic = "force-dynamic";
 
-const VISION_MODELS = [
+// Preferred Gemini Vision Flash models (ordered newest/recommended first; legacy `gemini-2.5-flash-lite` removed!)
+const PREFERRED_VISION_MODELS = [
+  "gemini-3.5-flash-lite",
   "gemini-2.5-flash",
+  "gemini-3-flash-preview",
   "gemini-2.0-flash",
-  "gemini-2.5-flash-lite",
 ] as const;
+
+let cachedDiscoveredModels: { models: string[]; fetchedAt: number } | null = null;
+const MODEL_CACHE_TTL_MS = 30 * 60 * 1000;
+
+async function discoverVisionModels(apiKey: string): Promise<string[]> {
+  if (cachedDiscoveredModels && Date.now() - cachedDiscoveredModels.fetchedAt < MODEL_CACHE_TTL_MS) {
+    return cachedDiscoveredModels.models;
+  }
+
+  const discovered: string[] = [];
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(6_000) }
+    );
+    if (res.ok) {
+      const data: any = await res.json().catch(() => null);
+      const rows: any[] = Array.isArray(data?.models) ? data.models : [];
+      const usable = rows
+        .filter((m) => {
+          const methods: string[] = Array.isArray(m?.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+          if (!methods.includes("generateContent")) return false;
+          const id = String(m?.name || "").replace(/^models\//, "");
+          if (!/flash/i.test(id)) return false;
+          // Exclude non-vision/deprecated/audio-only/image-gen models
+          if (/(tts|audio|live|embedding|image-generation|image-preview|computer-use|robotics|deep-research|veo|imagen|gemini-2\.5-flash-lite)/i.test(id)) {
+            return false;
+          }
+          return true;
+        })
+        .map((m) => String(m.name).replace(/^models\//, ""));
+
+      // Keep preferred models first if advertised as available, then append remaining newer flash variants
+      for (const pref of PREFERRED_VISION_MODELS) {
+        if (usable.includes(pref) && !discovered.includes(pref)) {
+          discovered.push(pref);
+        }
+      }
+      // Sort remaining candidates descending (e.g., gemini-3.6-flash > gemini-3.5-flash > gemini-2.5-flash)
+      const rest = usable
+        .filter((id) => !discovered.includes(id))
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      discovered.push(...rest);
+    }
+  } catch {
+    // non-fatal — fall back to preferred static list
+  }
+
+  // Always guarantee preferred fallbacks are included even if list call failed/blocked
+  const merged = [...discovered];
+  for (const pref of PREFERRED_VISION_MODELS) {
+    if (!merged.includes(pref)) merged.push(pref);
+  }
+  const finalList = merged.slice(0, 6);
+  if (discovered.length > 0) {
+    cachedDiscoveredModels = { models: finalList, fetchedAt: Date.now() };
+  }
+  return finalList;
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -205,86 +266,100 @@ export async function POST(req: NextRequest) {
   }
 
   const promptText = buildVisionPrompt(mode, userPrompt, language);
+  const candidateModels = await discoverVisionModels(apiKey);
   let lastErr = "Vision model unavailable.";
 
-  for (const model of VISION_MODELS) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  { text: promptText },
-                  { inlineData: { mimeType, data: rawB64 } },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.15,
-              maxOutputTokens: 2048,
-              responseMimeType: "application/json",
-            },
-          }),
-          signal: AbortSignal.timeout(30_000),
-        }
-      );
-
-      if (!res.ok) {
-        const errTxt = await res.text().catch(() => "");
-        lastErr = scrubSecretsFromText(errTxt.slice(0, 200)) || `HTTP ${res.status}`;
-        if (res.status === 404 || res.status === 429 || res.status === 503) {
-          continue; // try next free-tier Gemini Flash model
-        }
-        return NextResponse.json({ ok: false, error: "provider_error", message: lastErr }, { status: 200, headers: CORS });
-      }
-
-      const data: any = await res.json().catch(() => null);
-      const textOut = data?.candidates?.[0]?.content?.parts
-        ?.filter((p: any) => !p?.thought && typeof p?.text === "string")
-        ?.map((p: any) => p.text)
-        ?.join("")
-        ?.trim();
-
-      if (!textOut) {
-        lastErr = "Empty response from vision model.";
-        continue;
-      }
-
-      let parsed: any = null;
+  for (const model of candidateModels) {
+    let omitJsonMime = false;
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        parsed = JSON.parse(textOut);
-      } catch {
-        const m = textOut.match(/\{[\s\S]*\}/);
-        if (m) {
-          try { parsed = JSON.parse(m[0]); } catch { /* ignore */ }
+        const generationConfig: Record<string, unknown> = {
+          temperature: 0.15,
+          maxOutputTokens: 2048,
+        };
+        if (!omitJsonMime) {
+          generationConfig.responseMimeType = "application/json";
         }
-      }
-
-      if (!parsed || typeof parsed !== "object") {
-        return NextResponse.json(
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
-            ok: true,
-            model,
-            result: {
-              kind: "screenshot",
-              headline: "Image reviewed",
-              explanation: textOut.slice(0, 600),
-              steps: [],
-              suggested_route: null,
-            },
-          },
-          { status: 200, headers: CORS }
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [
+                    { text: promptText },
+                    { inlineData: { mimeType, data: rawB64 } },
+                  ],
+                },
+              ],
+              generationConfig,
+            }),
+            signal: AbortSignal.timeout(30_000),
+          }
         );
-      }
 
-      return NextResponse.json({ ok: true, model, result: parsed }, { status: 200, headers: CORS });
-    } catch (e: any) {
-      lastErr = e?.message || "Network timeout calling Gemini Vision.";
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => "");
+          lastErr = scrubSecretsFromText(errTxt.slice(0, 260)) || `HTTP ${res.status}`;
+          if (res.status === 400 && !omitJsonMime && /response_?mime|json/i.test(errTxt)) {
+            omitJsonMime = true;
+            continue;
+          }
+          if (res.status === 404 || res.status === 429 || res.status === 503 || res.status === 400) {
+            // Invalidate cache if a cached model disappeared
+            if (res.status === 404) cachedDiscoveredModels = null;
+            break; // try next available Gemini Flash vision model
+          }
+          return NextResponse.json({ ok: false, error: "provider_error", message: lastErr }, { status: 200, headers: CORS });
+        }
+
+        const data: any = await res.json().catch(() => null);
+        const textOut = data?.candidates?.[0]?.content?.parts
+          ?.filter((p: any) => !p?.thought && typeof p?.text === "string")
+          ?.map((p: any) => p.text)
+          ?.join("")
+          ?.trim();
+
+        if (!textOut) {
+          lastErr = "Empty response from vision model.";
+          break;
+        }
+
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(textOut);
+        } catch {
+          const m = textOut.match(/\{[\s\S]*\}/);
+          if (m) {
+            try { parsed = JSON.parse(m[0]); } catch { /* ignore */ }
+          }
+        }
+
+        if (!parsed || typeof parsed !== "object") {
+          return NextResponse.json(
+            {
+              ok: true,
+              model,
+              result: {
+                kind: "screenshot",
+                headline: "Image reviewed",
+                explanation: textOut.slice(0, 600),
+                steps: [],
+                suggested_route: null,
+              },
+            },
+            { status: 200, headers: CORS }
+          );
+        }
+
+        return NextResponse.json({ ok: true, model, result: parsed }, { status: 200, headers: CORS });
+      } catch (e: any) {
+        lastErr = e?.message || "Network timeout calling Gemini Vision.";
+        break;
+      }
     }
   }
 
