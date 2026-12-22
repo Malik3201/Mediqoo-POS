@@ -1,0 +1,292 @@
+import { NextRequest, NextResponse } from "next/server";
+import connectToDatabase from "@/lib/db";
+import AiCredential from "@/models/AiCredential";
+import { decryptApiKey, scrubSecretsFromText } from "@/lib/ai/crypto";
+import { clientIp, rateLimit } from "@/lib/ai/rate-limit";
+import { verifyVoiceAccess } from "@/lib/ai/voice";
+
+export const maxDuration = 45;
+export const dynamic = "force-dynamic";
+
+const VISION_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+  "gemini-2.5-flash-lite",
+] as const;
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+};
+
+const MAX_BASE64_CHARS = 8_500_000; // ~6 MB decoded
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS });
+}
+
+async function resolveGeminiApiKey(): Promise<string | null> {
+  // 1. Reuse the exact same Admin-managed DB key (`gemini_live`)
+  try {
+    await connectToDatabase();
+    const dedicated: any = await AiCredential.findOne({ provider_label: "gemini_live" })
+      .select("+encrypted_key")
+      .sort({ updated_at: -1 })
+      .lean();
+    if (dedicated) {
+      if (!dedicated.enabled) return null;
+      const key = decryptApiKey(dedicated.encrypted_key);
+      if (key) return key;
+    }
+  } catch {
+    // non-fatal
+  }
+
+  // 2. Fallback: Vercel env var
+  const envKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || "").trim();
+  if (envKey) return envKey;
+
+  // 3. Fallback: general enabled Gemini credential
+  try {
+    await connectToDatabase();
+    const creds: any[] = await AiCredential.find({
+      enabled: true,
+      status: { $in: ["Healthy", "Rate Limited", "Temporarily Unavailable"] },
+      $or: [
+        { base_url: /generativelanguage\.googleapis\.com/i },
+        { provider_label: /gemini|google/i },
+        { name: /gemini/i },
+      ],
+    })
+      .select("+encrypted_key")
+      .sort({ weight: -1, last_success_at: -1 })
+      .lean();
+    for (const c of creds) {
+      try {
+        const key = decryptApiKey(c.encrypted_key);
+        if (key && key.length > 24) return key;
+      } catch {
+        // skip
+      }
+    }
+  } catch {
+    // non-fatal
+  }
+
+  return null;
+}
+
+function buildVisionPrompt(mode: "invoice" | "screenshot" | "auto", userPrompt: string, language: string): string {
+  const langRule =
+    language === "en"
+      ? "Write summary/explanation/steps in clear, calm English."
+      : language === "ur"
+      ? "Write summary/explanation/steps in polite, simple Pakistani Urdu (Urdu script; mix common English pharmacy words like bill, stock, TP, MRP, button). Never use Hindi words."
+      : "Write summary/explanation/steps in simple, calm Pakistani Roman Urdu (never Hindi words like kripya/dhanyawad/grahak).";
+
+  const extra = userPrompt ? `\nUser note/question: "${userPrompt.slice(0, 400)}"` : "";
+
+  return (
+    `You are Dr. Sara, the expert pharmacy POS & invoice assistant inside AivraSol Pharmacy POS.\n` +
+    `${langRule}\n` +
+    `Requested mode: "${mode}".${extra}\n\n` +
+    `FIRST decide what the image is:\n` +
+    `- If mode is "invoice" OR the image is a supplier/distributor pharmacy purchase invoice/bill/challan/GRN (any format, printed or handwritten), return STRICT JSON:\n` +
+    `{\n` +
+    `  "kind": "invoice",\n` +
+    `  "supplier_name": "string or null",\n` +
+    `  "invoice_number": "string or null",\n` +
+    `  "invoice_date": "YYYY-MM-DD or raw string or null",\n` +
+    `  "invoice_total": number_or_null,\n` +
+    `  "tax_percent": number_or_null,\n` +
+    `  "confidence": "high"|"medium"|"low",\n` +
+    `  "summary": "short 1-2 line calm summary",\n` +
+    `  "notes": "any unclear/blurry digits or missing fields to double-check",\n` +
+    `  "items": [\n` +
+    `    {\n` +
+    `      "name": "exact medicine name with strength/form",\n` +
+    `      "qty": number,\n` +
+    `      "unit": "box"|"pack"|"strip"|"bottle"|"tube"|"sachet"|"vial"|"amp"|"tab"|"unit",\n` +
+    `      "mixed_extra_qty": number_or_null,\n` +
+    `      "mixed_extra_unit": "string or null",\n` +
+    `      "free_qty": number_default_0,\n` +
+    `      "batch_no": "string or null",\n` +
+    `      "expiry": "MM/YY or YYYY-MM-DD or null",\n` +
+    `      "tp": number_or_null,\n` +
+    `      "mrp": number_or_null,\n` +
+    `      "retail_discount_pct": number_or_null,\n` +
+    `      "extra_discount_pct": number_or_null,\n` +
+    `      "line_total": number_or_null\n` +
+    `    }\n` +
+    `  ]\n` +
+    `}\n` +
+    `INVOICE EXTRACTION RULES:\n` +
+    `- Read EVERY medicine row carefully. Do NOT invent prices/batches that aren't printed (use null!).\n` +
+    `- Keep TP (Trade Price / Rate / Gross Price) separate from extra discount % and FOC bonus (free_qty).\n` +
+    `- If bonus is shown as "10+1" or "B:1", set qty=10, free_qty=1.\n` +
+    `- If extra discount (e.g. 2%, 5%, Dis%, Sp.Disc) appears separately from retail TP discount, put it in extra_discount_pct.\n\n` +
+    `- Otherwise (if mode is "screenshot" OR the image is a POS screen, error message, receipt, or general photo), return STRICT JSON:\n` +
+    `{\n` +
+    `  "kind": "screenshot",\n` +
+    `  "headline": "calm 1-line diagnosis (NEVER panic or exaggerate!)",\n` +
+    `  "explanation": "clear 2-3 sentence explanation of what is visible and why",\n` +
+    `  "steps": ["exact actionable step 1", "step 2", "step 3"],\n` +
+    `  "suggested_route": "dashboard|billing|products|purchases|returns|customers|suppliers|damage|cashbook|daily-closing|reports|printing|settings|null"\n` +
+    `}\n` +
+    `Return ONLY valid JSON.`
+  );
+}
+
+/**
+ * Reuses the pharmacy's existing free/configured Gemini API key for universal invoice OCR
+ * & screenshot troubleshooting — zero new paid APIs required, master key stays strictly server-side!
+ */
+export async function POST(req: NextRequest) {
+  const rl = rateLimit(`ai-vision:${clientIp(req)}`, 15, 60_000);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { ok: false, error: "too_many_requests", message: "Please wait a moment before sending another image." },
+      { status: 429, headers: { ...CORS, "Retry-After": String(rl.retryAfterSeconds) } }
+    );
+  }
+
+  let body: any = {};
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "invalid_request", message: "Invalid JSON body." },
+      { status: 400, headers: CORS }
+    );
+  }
+
+  const auth = await verifyVoiceAccess(body?.license_key, body?.machine_id);
+  if (!auth.ok) {
+    return NextResponse.json(
+      { ok: false, error: auth.error, message: auth.message },
+      { status: auth.status, headers: CORS }
+    );
+  }
+
+  const rawB64 = typeof body?.image_base64 === "string" ? body.image_base64.trim() : "";
+  if (!rawB64 || rawB64.length < 100) {
+    return NextResponse.json(
+      { ok: false, error: "missing_image", message: "No image data provided." },
+      { status: 400, headers: CORS }
+    );
+  }
+  if (rawB64.length > MAX_BASE64_CHARS) {
+    return NextResponse.json(
+      { ok: false, error: "image_too_large", message: "Image is too large (max 6 MB)." },
+      { status: 413, headers: CORS }
+    );
+  }
+
+  const mimeRaw = typeof body?.mime_type === "string" ? body.mime_type.toLowerCase() : "image/jpeg";
+  const mimeType = /^image\/(jpeg|jpg|png|webp|gif)$/.test(mimeRaw)
+    ? mimeRaw === "image/jpg" ? "image/jpeg" : mimeRaw
+    : "image/jpeg";
+
+  const mode = body?.mode === "invoice" || body?.mode === "screenshot" ? body.mode : "auto";
+  const userPrompt = typeof body?.prompt === "string" ? body.prompt : "";
+  const language = body?.language === "en" || body?.language === "ur" ? body.language : "roman_ur";
+
+  const apiKey = await resolveGeminiApiKey();
+  if (!apiKey) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "not_configured",
+        message: "Gemini API key is not configured. Save it once in Admin -> AI Management -> Gemini Live Voice.",
+      },
+      { status: 200, headers: CORS }
+    );
+  }
+
+  const promptText = buildVisionPrompt(mode, userPrompt, language);
+  let lastErr = "Vision model unavailable.";
+
+  for (const model of VISION_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { text: promptText },
+                  { inlineData: { mimeType, data: rawB64 } },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.15,
+              maxOutputTokens: 2048,
+              responseMimeType: "application/json",
+            },
+          }),
+          signal: AbortSignal.timeout(30_000),
+        }
+      );
+
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => "");
+        lastErr = scrubSecretsFromText(errTxt.slice(0, 200)) || `HTTP ${res.status}`;
+        if (res.status === 404 || res.status === 429 || res.status === 503) {
+          continue; // try next free-tier Gemini Flash model
+        }
+        return NextResponse.json({ ok: false, error: "provider_error", message: lastErr }, { status: 200, headers: CORS });
+      }
+
+      const data: any = await res.json().catch(() => null);
+      const textOut = data?.candidates?.[0]?.content?.parts
+        ?.filter((p: any) => !p?.thought && typeof p?.text === "string")
+        ?.map((p: any) => p.text)
+        ?.join("")
+        ?.trim();
+
+      if (!textOut) {
+        lastErr = "Empty response from vision model.";
+        continue;
+      }
+
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(textOut);
+      } catch {
+        const m = textOut.match(/\{[\s\S]*\}/);
+        if (m) {
+          try { parsed = JSON.parse(m[0]); } catch { /* ignore */ }
+        }
+      }
+
+      if (!parsed || typeof parsed !== "object") {
+        return NextResponse.json(
+          {
+            ok: true,
+            model,
+            result: {
+              kind: "screenshot",
+              headline: "Image reviewed",
+              explanation: textOut.slice(0, 600),
+              steps: [],
+              suggested_route: null,
+            },
+          },
+          { status: 200, headers: CORS }
+        );
+      }
+
+      return NextResponse.json({ ok: true, model, result: parsed }, { status: 200, headers: CORS });
+    } catch (e: any) {
+      lastErr = e?.message || "Network timeout calling Gemini Vision.";
+    }
+  }
+
+  return NextResponse.json({ ok: false, error: "vision_failed", message: lastErr }, { status: 200, headers: CORS });
+}
