@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -186,7 +187,14 @@ const PERIOD_OPTIONS: Array<{ key: PeriodKey; label: string }> = [
   { key: "all", label: "All Time" },
 ];
 
-export function CompanyProfitModule({ refreshKey = 0 }: { refreshKey?: number }) {
+export function CompanyProfitModule({
+  refreshKey = 0,
+  mode = "full",
+}: {
+  refreshKey?: number;
+  mode?: "full" | "details";
+}) {
+  const isDetailsOnly = mode === "details";
   const [period, setPeriod] = useState<PeriodKey>("this_month");
   const [data, setData] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -262,14 +270,25 @@ export function CompanyProfitModule({ refreshKey = 0 }: { refreshKey?: number })
         <div>
           <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
             <TrendingUp className="h-5 w-5 text-emerald-600" />
-            Company Revenue, Commissions &amp; Net Profit
+            {isDetailsOnly
+              ? "Billing, Customers & Commission Ledgers"
+              : "Company Revenue, Commissions & Net Profit"}
           </h2>
           <p className="text-xs text-muted-foreground">
-            Exact Rupee breakdown: where collected money came from, agent commissions paid/pending, and net cash retained by AivraSol.
+            {isDetailsOnly
+              ? "Detailed Rupee-by-Rupee tables. View executive KPIs & growth graphs on the main Dashboard."
+              : "Exact Rupee breakdown: where collected money came from, agent commissions paid/pending, and net cash retained by AivraSol."}
             {data?.period_label ? ` · ${data.period_label}` : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {isDetailsOnly && (
+            <Link href="/dashboard">
+              <Button type="button" size="sm" variant="outline" className="h-8 text-xs mr-1">
+                ← Graphs on Dashboard
+              </Button>
+            </Link>
+          )}
           {PERIOD_OPTIONS.map((opt) => (
             <Button
               key={opt.key}
@@ -308,7 +327,8 @@ export function CompanyProfitModule({ refreshKey = 0 }: { refreshKey?: number })
         </div>
       ) : s ? (
         <>
-          {/* 4 Unambiguous Executive KPI Cards */}
+          {/* 4 Unambiguous Executive KPI Cards (shown on full mode; kept clean on Billing details mode) */}
+          {!isDetailsOnly && (
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border bg-emerald-50/50 p-4 dark:bg-emerald-950/20">
               <div className="flex items-center justify-between text-xs font-medium text-emerald-800 dark:text-emerald-300">
@@ -365,9 +385,10 @@ export function CompanyProfitModule({ refreshKey = 0 }: { refreshKey?: number })
               </div>
             </div>
           </div>
+          )}
 
           {/* Customer Growth & Recurring Revenue Strip */}
-          {g && (
+          {!isDetailsOnly && g && (
             <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border bg-indigo-50/45 p-3.5 dark:bg-indigo-950/20">
                 <div className="flex items-center justify-between text-[11.5px] font-medium text-indigo-800 dark:text-indigo-300">
@@ -441,13 +462,14 @@ export function CompanyProfitModule({ refreshKey = 0 }: { refreshKey?: number })
           )}
 
           {/* Tabbed Detailed Views */}
-          <Tabs defaultValue="overview" className="space-y-3">
+          <Tabs defaultValue={isDetailsOnly ? "collected" : "overview"} className="space-y-3">
             <TabsList className="h-auto flex-wrap justify-start">
-              <TabsTrigger value="overview" className="text-xs">Overview &amp; P&amp;L</TabsTrigger>
-              <TabsTrigger value="growth" className="text-xs">Growth &amp; Graphs</TabsTrigger>
-              <TabsTrigger value="customers" className="text-xs">
-                Customers Ledger ({data?.customer_ledger?.length || 0})
-              </TabsTrigger>
+              {!isDetailsOnly && (
+                <>
+                  <TabsTrigger value="overview" className="text-xs">Overview &amp; P&amp;L</TabsTrigger>
+                  <TabsTrigger value="growth" className="text-xs">Growth &amp; Graphs</TabsTrigger>
+                </>
+              )}
               <TabsTrigger value="collected" className="text-xs">
                 Collected Details ({data?.collected_items.length || 0})
               </TabsTrigger>
@@ -456,6 +478,9 @@ export function CompanyProfitModule({ refreshKey = 0 }: { refreshKey?: number })
               </TabsTrigger>
               <TabsTrigger value="agents" className="text-xs">
                 Agent Commissions ({data?.agents_breakdown.length || 0})
+              </TabsTrigger>
+              <TabsTrigger value="customers" className="text-xs">
+                Customers Ledger ({data?.customer_ledger?.length || 0})
               </TabsTrigger>
             </TabsList>
 

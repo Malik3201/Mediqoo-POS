@@ -985,8 +985,8 @@ export default function BillingPage() {
         </div>
       </div>
 
-      {/* ── COMPANY REVENUE, AGENT COMMISSIONS & NET PROFIT MODULE ── */}
-      <CompanyProfitModule refreshKey={payments.length + billingPeriods.length} />
+      {/* ── DETAILED BILLING, CUSTOMERS & COMMISSION LEDGERS (Overview & Graphs live on /dashboard) ── */}
+      <CompanyProfitModule mode="details" refreshKey={payments.length + billingPeriods.length} />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border bg-card p-6 shadow-sm">
