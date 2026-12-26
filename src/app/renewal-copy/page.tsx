@@ -29,7 +29,7 @@ export default async function RenewalCopyPage({
           </p>
           <Link
             href="/billing"
-            className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#009A4D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#008240]"
+            className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#C2410C]"
           >
             Go to Billing &amp; Renewals
           </Link>
@@ -49,7 +49,7 @@ export default async function RenewalCopyPage({
           </p>
           <Link
             href="/billing"
-            className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#009A4D] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#008240]"
+            className="mt-5 inline-flex items-center justify-center rounded-xl bg-[#EA580C] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#C2410C]"
           >
             Go to Billing &amp; Renewals
           </Link>

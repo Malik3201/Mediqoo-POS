@@ -1183,7 +1183,7 @@ export default function SalesAgentsAdminPage() {
                               <>
                                 <Button
                                   size="sm"
-                                  className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                                  className="h-8 bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-semibold"
                                   disabled={isBusy}
                                   onClick={() => openCompleteLead(lead, "complete")}
                                 >
@@ -1974,7 +1974,7 @@ export default function SalesAgentsAdminPage() {
               <Button type="button" variant="outline" onClick={() => setCompleteTarget(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={savingLead} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button type="submit" disabled={savingLead} className="bg-[#EA580C] hover:bg-[#C2410C] text-white">
                 {savingLead
                   ? "Saving…"
                   : completeMode === "complete"
@@ -2096,7 +2096,7 @@ export default function SalesAgentsAdminPage() {
               <Button type="button" variant="outline" onClick={() => setPayoutModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={savingPayout} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button type="submit" disabled={savingPayout} className="bg-[#EA580C] hover:bg-[#C2410C] text-white">
                 {savingPayout ? "Recording…" : "Save Payout & Issue Voucher"}
               </Button>
             </DialogFooter>

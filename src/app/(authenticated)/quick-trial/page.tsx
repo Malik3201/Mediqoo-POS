@@ -712,7 +712,7 @@ export default function QuickTrialPage() {
                             <Button
                               size="sm"
                               variant="default"
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              className="bg-[#EA580C] hover:bg-[#C2410C] text-white"
                               disabled={busyId === row.id}
                               onClick={() => openConvertModal(row)}
                               title="Convert Trial Mode to Full Active License and allot seats"
@@ -805,7 +805,7 @@ export default function QuickTrialPage() {
                         onClick={() => setConvertSeats(String(n))}
                         className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition ${
                           parsedSeats === n
-                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            ? "border-[#EA580C] bg-[#EA580C] text-white"
                             : "border-input bg-background hover:bg-muted disabled:opacity-40"
                         }`}
                       >
@@ -888,7 +888,7 @@ export default function QuickTrialPage() {
                   </Button>
                   <Button
                     type="button"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    className="bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold"
                     disabled={!isValid || busyId === convertTarget.id}
                     onClick={() => void handleConfirmConvertFull()}
                   >

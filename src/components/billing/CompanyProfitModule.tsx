@@ -36,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 type PeriodKey = "this_month" | "last_month" | "this_year" | "all";
 
@@ -239,6 +240,11 @@ export function CompanyProfitModule({
       return true;
     });
   }, [data?.customer_ledger, custFilter, custQuery]);
+
+  const customersPage = useClientPagination(filteredCustomers, 10, [period, custFilter, custQuery]);
+  const collectedPage = useClientPagination(data?.collected_items || [], 10, [period, refreshKey]);
+  const expectedPage = useClientPagination(data?.expected_items || [], 10, [period, refreshKey]);
+  const agentsPage = useClientPagination(data?.agents_breakdown || [], 10, [period, refreshKey]);
 
   const mixRows = g
     ? [
@@ -706,9 +712,10 @@ export function CompanyProfitModule({
                   />
                 </div>
               </div>
-              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+              <div className="overflow-hidden rounded-xl border">
+              <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
                 <table className="w-full min-w-[680px] text-xs">
-                  <thead className="sticky top-0 bg-muted/90 backdrop-blur">
+                  <thead className="bg-muted/70">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Pharmacy / Client</th>
                       <th className="py-2 px-3">Joined</th>
@@ -720,7 +727,7 @@ export function CompanyProfitModule({
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {filteredCustomers.map((c) => (
+                    {customersPage.pageItems.map((c) => (
                       <tr key={c.id} className="hover:bg-muted/30">
                         <td className="py-2 px-3">
                           <div className="flex items-center gap-1.5">
@@ -758,13 +765,24 @@ export function CompanyProfitModule({
                   </tbody>
                 </table>
               </div>
+                <TablePagination
+                  totalItems={customersPage.totalItems}
+                  currentPage={customersPage.page}
+                  pageSize={customersPage.pageSize}
+                  onPageChange={customersPage.setPage}
+                  onPageSizeChange={customersPage.setPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  itemLabel="customers"
+                />
+              </div>
             </TabsContent>
 
             {/* TAB 2: COLLECTED DETAILS */}
             <TabsContent value="collected">
-              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+              <div className="overflow-hidden rounded-xl border">
+              <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
                 <table className="w-full min-w-[680px] text-xs">
-                  <thead className="sticky top-0 bg-muted/90 backdrop-blur">
+                  <thead className="bg-muted/70">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Date</th>
                       <th className="py-2 px-3">Pharmacy / Client</th>
@@ -774,7 +792,7 @@ export function CompanyProfitModule({
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {(data?.collected_items || []).map((it) => (
+                    {collectedPage.pageItems.map((it) => (
                       <tr key={it.id} className="hover:bg-muted/30">
                         <td className="py-2 px-3 whitespace-nowrap text-muted-foreground">
                           {new Date(it.paid_at).toLocaleDateString("en-GB")}
@@ -801,13 +819,24 @@ export function CompanyProfitModule({
                   </tbody>
                 </table>
               </div>
+                <TablePagination
+                  totalItems={collectedPage.totalItems}
+                  currentPage={collectedPage.page}
+                  pageSize={collectedPage.pageSize}
+                  onPageChange={collectedPage.setPage}
+                  onPageSizeChange={collectedPage.setPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  itemLabel="payments"
+                />
+              </div>
             </TabsContent>
 
             {/* TAB 3: EXPECTED & WHO OWES */}
             <TabsContent value="expected">
-              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+              <div className="overflow-hidden rounded-xl border">
+              <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
                 <table className="w-full min-w-[680px] text-xs">
-                  <thead className="sticky top-0 bg-muted/90 backdrop-blur">
+                  <thead className="bg-muted/70">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Pharmacy / Client</th>
                       <th className="py-2 px-3">Category</th>
@@ -818,7 +847,7 @@ export function CompanyProfitModule({
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {(data?.expected_items || []).map((it) => (
+                    {expectedPage.pageItems.map((it) => (
                       <tr key={it.id} className="hover:bg-muted/30">
                         <td className="py-2 px-3">
                           <div className="font-semibold">{it.client_name}</div>
@@ -845,13 +874,24 @@ export function CompanyProfitModule({
                   </tbody>
                 </table>
               </div>
+                <TablePagination
+                  totalItems={expectedPage.totalItems}
+                  currentPage={expectedPage.page}
+                  pageSize={expectedPage.pageSize}
+                  onPageChange={expectedPage.setPage}
+                  onPageSizeChange={expectedPage.setPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  itemLabel="bills"
+                />
+              </div>
             </TabsContent>
 
             {/* TAB 4: AGENT COMMISSIONS IMPACT */}
             <TabsContent value="agents" className="space-y-3">
-              <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+              <div className="overflow-hidden rounded-xl border">
+              <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
                 <table className="w-full min-w-[640px] text-xs">
-                  <thead className="sticky top-0 bg-muted/90 backdrop-blur">
+                  <thead className="bg-muted/70">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Sales Agent</th>
                       <th className="py-2 px-3 text-right">Deals (Total / Period)</th>
@@ -862,7 +902,7 @@ export function CompanyProfitModule({
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {(data?.agents_breakdown || []).map((ag) => (
+                    {agentsPage.pageItems.map((ag) => (
                       <tr key={ag.agent_user_id} className="hover:bg-muted/30">
                         <td className="py-2 px-3">
                           <div className="font-semibold">{ag.agent_name}</div>
@@ -886,6 +926,16 @@ export function CompanyProfitModule({
                     )}
                   </tbody>
                 </table>
+              </div>
+                <TablePagination
+                  totalItems={agentsPage.totalItems}
+                  currentPage={agentsPage.page}
+                  pageSize={agentsPage.pageSize}
+                  onPageChange={agentsPage.setPage}
+                  onPageSizeChange={agentsPage.setPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  itemLabel="agents"
+                />
               </div>
               {(data?.commission_payouts.length || 0) > 0 && (
                 <div className="text-[11px] text-muted-foreground">

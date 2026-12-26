@@ -1017,7 +1017,7 @@ export default function CentralMedicineImagesPage() {
               setUploadOptimized(null);
               setShowAddModal(true);
             }}
-            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-2 shadow-sm transition"
+            className="px-4 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold text-xs inline-flex items-center gap-2 shadow-sm transition"
           >
             <Plus className="h-4 w-4" />
             Add Verified Medicine Image
@@ -1617,7 +1617,7 @@ export default function CentralMedicineImagesPage() {
                   setUploadOptimized(null);
                   setShowAddModal(true);
                 }}
-                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                className="px-4 py-1.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white font-bold"
               >
                 Replace / Edit Photo
               </button>
@@ -1904,7 +1904,7 @@ export default function CentralMedicineImagesPage() {
                         <span
                           className={`absolute bottom-1 right-1 px-1 py-0.2 rounded text-[8.5px] font-bold ${
                             item.status === "verified"
-                              ? "bg-emerald-600 text-white"
+                              ? "bg-[#EA580C] text-white"
                               : item.status === "candidate_found" || item.status === "needs_review"
                               ? "bg-amber-600 text-white"
                               : "bg-slate-700 text-white"
@@ -1970,7 +1970,7 @@ export default function CentralMedicineImagesPage() {
                             type="button"
                             disabled={isReviewing}
                             onClick={() => void handleApproveDiscoveryCandidate(item, candidate)}
-                            className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
+                            className="px-4 py-1.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             {isReviewing ? "Applying…" : "Approve & Apply to All"}
@@ -2126,7 +2126,7 @@ export default function CentralMedicineImagesPage() {
                     <button
                       type="button"
                       onClick={() => void handleApproveSubmission(sub)}
-                      className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                      className="px-4 py-1.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Approve for Shared Library
@@ -2212,7 +2212,7 @@ export default function CentralMedicineImagesPage() {
                 setBatchProgress({ processed: 0, matched: 0, offset: 0, hasMore: true });
                 void runBatchMatchStep(0, 0);
               }}
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-2 shadow-sm transition"
+              className="px-5 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-2 shadow-sm transition"
             >
               {batchRunning ? (
                 <>
@@ -2256,7 +2256,7 @@ export default function CentralMedicineImagesPage() {
                   Auto-Fill from Master Medicine Catalog (41,000+ items)
                 </label>
                 {modalForm.master_catalog_id && (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white font-mono text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#EA580C] text-white font-mono text-[10px] font-bold">
                     ✓ Linked: {modalForm.master_catalog_id}
                   </span>
                 )}
@@ -2493,7 +2493,7 @@ export default function CentralMedicineImagesPage() {
                 <button
                   type="submit"
                   disabled={savingMed}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-bold shadow-sm transition disabled:opacity-50"
                 >
                   {savingMed ? "Saving…" : "Save to Central Library"}
                 </button>

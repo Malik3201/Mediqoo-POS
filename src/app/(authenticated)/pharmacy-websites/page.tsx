@@ -1760,7 +1760,7 @@ export default function PharmacyWebsitesAdminPage() {
                 <div className="pt-4">
                   <Button
                     type="submit"
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="w-full bg-[#EA580C] hover:bg-[#C2410C] text-white"
                     disabled={submittingCreate || slugStatus.available === false}
                   >
                     {submittingCreate ? (
@@ -1910,7 +1910,7 @@ export default function PharmacyWebsitesAdminPage() {
                       ) : (
                         <Button
                           size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                          className="bg-[#EA580C] hover:bg-[#C2410C] text-white"
                           disabled={actionBusy}
                           onClick={() =>
                             handleStatusChange(detailsData.storefront.id, {
@@ -2081,7 +2081,7 @@ export default function PharmacyWebsitesAdminPage() {
                           className={
                             detailsData.settings?.auto_sync_all_products ||
                             detailsData.settings?.publishing_mode === "in_stock_approved"
-                              ? "bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 shrink-0"
+                              ? "bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs h-7 shrink-0"
                               : "text-xs h-7 shrink-0"
                           }
                           disabled={actionBusy}

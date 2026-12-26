@@ -311,7 +311,7 @@ export async function createOrGetRenewalVoucher(
         old_expiry: oldExp,
         new_expiry: newExp,
         seller_snapshot: {
-          name: "AivraSol Technologies (Mediqoo Cloud)",
+          name: "AivraSolPOS",
           product_line: "AivraSol Pharmacy POS & Cloud Management Suite",
           email: process.env.SMTP_FROM || "support@aivrasol.com",
           phone: "+92 300 0000000",
@@ -494,7 +494,7 @@ export async function resolveOrHydrateVoucher(identifier: string): Promise<any |
     old_expiry: null,
     new_expiry: license?.expires_at || null,
     seller_snapshot: {
-      name: "AivraSol Technologies (Mediqoo Cloud)",
+      name: "AivraSolPOS",
       product_line: "AivraSol Pharmacy POS & Cloud Management Suite",
       email: process.env.SMTP_FROM || "support@aivrasol.com",
       phone: "+92 300 0000000",
@@ -761,7 +761,7 @@ export async function createOrGetActivationVoucher(
         old_expiry: licenseExpiry,
         new_expiry: licenseExpiry,
         seller_snapshot: {
-          name: "AivraSol Technologies (Mediqoo Cloud)",
+          name: "AivraSolPOS",
           product_line: "AivraSol Pharmacy POS & Cloud Management Suite",
           email: process.env.SMTP_FROM || "support@aivrasol.com",
           phone: "+92 300 0000000",

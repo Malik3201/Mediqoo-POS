@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -76,6 +77,7 @@ export default function ClientsPage() {
     [rawRows]
   );
   const pendingTrialLeadsCount = (rawRows as Client[]).length - rows.length;
+  const pagination = useClientPagination(rows, 15, [rows.length]);
   const { mutateAsync } = useDataMutation("clients");
   
   const [open, setOpen] = useState(false);
@@ -194,7 +196,7 @@ export default function ClientsPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((r: Client) => (
+              pagination.pageItems.map((r: Client) => (
                 <TableRow key={r.id}>
                   <TableCell className="font-medium">{r.name}</TableCell>
                   <TableCell>{r.contact_name ?? "—"}</TableCell>
@@ -221,6 +223,14 @@ export default function ClientsPage() {
             )}
           </TableBody>
         </Table>
+        <TablePagination
+          totalItems={pagination.totalItems}
+          currentPage={pagination.page}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="clients"
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

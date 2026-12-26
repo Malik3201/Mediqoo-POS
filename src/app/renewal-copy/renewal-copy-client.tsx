@@ -185,7 +185,7 @@ export function RenewalCopyClient({
             <button
               type="button"
               onClick={() => void doCopy()}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#009A4D] px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#008240] active:scale-[0.99]"
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#EA580C] px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#C2410C] active:scale-[0.99]"
             >
               {copyState === "copied" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               {copyState === "copied" ? "Copy Message Again" : "Copy Message to Clipboard"}
@@ -218,7 +218,7 @@ export function RenewalCopyClient({
             <span>AivraSol Admin Billing</span>
             <a
               href={manageUrl}
-              className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#009A4D]"
+              className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#EA580C]"
             >
               Open Billing &amp; Renewals <ExternalLink className="h-3.5 w-3.5" />
             </a>

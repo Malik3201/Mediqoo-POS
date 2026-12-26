@@ -141,8 +141,8 @@ export function AppSidebar() {
               </span>
             </div>
             <div className="flex items-center justify-between px-1">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-400">
-                Admin Server
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400">
+                AivrasolPos Server
               </span>
               <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-orange-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#EA580C]" />

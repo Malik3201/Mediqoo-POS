@@ -56,7 +56,7 @@ function AiManagement() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">AI Management</h1>
             <p className="text-sm text-muted-foreground">
-              Control API keys, models, pharmacy limits and monitor AI health across Mediqoo.
+              Control API keys, models, pharmacy limits and monitor AI health across AivraSolPOS.
             </p>
           </div>
         </div>

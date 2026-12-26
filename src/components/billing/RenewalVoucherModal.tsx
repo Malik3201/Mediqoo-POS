@@ -30,6 +30,7 @@ import {
   getVoucherHeaderMeta,
   hasAcceptanceTerms,
   formatRecurringPlanSummary,
+  formatVoucherProviderName,
 } from "@/lib/voucher-presentation";
 
 interface RenewalVoucherModalProps {
@@ -320,7 +321,7 @@ export function RenewalVoucherModal({
       .join("");
 
     const termsBlockHtml = showTerms
-      ? `<div style="margin-top: 12px; padding: 9px 12px; border: 1px solid #cbd5e1; border-left: 3px solid #009A4D; border-radius: 6px; background: #f8fafc;">
+      ? `<div style="margin-top: 12px; padding: 9px 12px; border: 1px solid #cbd5e1; border-left: 3px solid #EA580C; border-radius: 6px; background: #FFF7ED;">
           <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #0f172a; margin-bottom: 4px;">${VOUCHER_TERMS_TITLE}</div>
           <div style="font-size: 9px; line-height: 1.4; color: #334155; margin-bottom: 3px;">${VOUCHER_SATISFACTION_TERM}</div>
           <div style="font-size: 9px; line-height: 1.4; color: #334155;">${VOUCHER_CONFIDENTIALITY_TERM}</div>
@@ -331,51 +332,73 @@ export function RenewalVoucherModal({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>AivraSol Voucher - ${voucherNo}</title>
+  <title>AivraSolPOS Voucher - ${voucherNo}</title>
   <style>
     @page { size: A4; margin: 10mm; }
     * { box-sizing: border-box; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; padding: 0; color: #0f172a; background: #fff; font-size: 12px; line-height: 1.45; }
-    .voucher-sheet { position: relative; overflow: hidden; max-width: 780px; margin: 0 auto; border: 1px solid #e2e8f0; border-top: 6px solid #009A4D; border-radius: 8px; padding: 24px 28px; background: #fff; }
-    .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; }
-    .watermark img { width: 660px; max-width: 96%; height: auto; opacity: 0.12; object-fit: contain; }
+    .voucher-sheet { position: relative; overflow: hidden; max-width: 780px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+    .top-bar { display: flex; height: 7px; width: 100%; }
+    .top-bar-dark { width: 72%; background: #0C0E12; }
+    .top-bar-orange { width: 28%; background: #EA580C; }
+    .sheet-inner { position: relative; padding: 24px 28px; }
+    .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; transform: rotate(-18deg); }
+    .watermark-lockup { display: flex; align-items: center; gap: 14px; opacity: 0.085; }
+    .watermark-lockup img { width: 320px; height: auto; object-fit: contain; }
+    .watermark-div { width: 3px; height: 48px; background: #EA580C; border-radius: 99px; }
+    .watermark-pos { font-size: 52px; font-weight: 800; color: #EA580C; letter-spacing: -0.03em; line-height: 1; }
     .content-layer { position: relative; z-index: 1; }
     .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 16px; }
+    .brand-lockup { display: inline-flex; align-items: center; gap: 10px; }
+    .brand-lockup img { height: 28px; width: auto; object-fit: contain; }
+    .brand-div { width: 1.5px; height: 24px; background: #d6d3d1; border-radius: 99px; }
+    .brand-pos { font-size: 25px; font-weight: 800; color: #EA580C; letter-spacing: -0.03em; line-height: 1; }
     .doc-title { font-size: 15px; font-weight: 700; color: #0f172a; text-align: right; }
     .doc-sub { font-size: 11px; color: #64748b; text-align: right; margin-top: 2px; }
     .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; background: ${st.printBg}; color: ${st.printFg}; margin-top: 8px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
-    .box { background: rgba(248, 250, 252, 0.25); border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; }
-    .box-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #009A4D; margin-bottom: 6px; }
+    .box { background: rgba(248, 250, 252, 0.28); border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; }
+    .box-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #EA580C; margin-bottom: 6px; }
     .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0f172a; margin: 16px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
-    .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; background: rgba(255, 255, 255, 0.2); }
+    .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; background: rgba(255, 255, 255, 0.25); }
     .kv-row { display: flex; justify-content: space-between; font-size: 11.5px; padding: 2px 0; }
     .kv-key { color: #475569; }
     .kv-val { font-weight: 600; color: #0f172a; text-align: right; }
     table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
-    th { background: rgba(241, 245, 249, 0.45); color: #0f172a; border-top: 1px solid #cbd5e1; border-bottom: 2px solid #009A4D; text-align: left; padding: 8px 12px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    th { background: rgba(241, 245, 249, 0.5); color: #0f172a; border-top: 1px solid #cbd5e1; border-bottom: 2px solid #EA580C; text-align: left; padding: 8px 12px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
     th.right, td.right { text-align: right; }
     td { padding: 8px 12px; border-bottom: 1px solid #e2e8f0; background: transparent; }
-    tr.total-row td { background: rgba(248, 250, 252, 0.35); font-weight: 700; }
-    tr.paid-row td { background: rgba(236, 253, 245, 0.38); color: #009A4D; font-weight: 700; }
+    tr.total-row td { background: rgba(248, 250, 252, 0.4); font-weight: 700; }
+    tr.paid-row td { background: rgba(255, 247, 237, 0.72); color: #C2410C; font-weight: 700; }
     tr.balance-row td { font-weight: 700; }
     .sig-row { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 18px; padding-top: 10px; }
     .sig-box { text-align: center; min-width: 220px; }
     .sig-line { border-top: 1.5px solid #334155; padding-top: 4px; font-size: 10.5px; font-weight: 700; color: #0f172a; }
-    .sig-sub { font-size: 9.5px; color: #009A4D; font-weight: 600; }
+    .sig-sub { font-size: 9.5px; color: #EA580C; font-weight: 600; }
     .footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 10px; color: #64748b; }
     .disclaimer { margin-top: 6px; font-size: 9.5px; color: #64748b; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 5px; padding: 6px 10px; }
   </style>
 </head>
 <body>
   <div class="voucher-sheet">
+    <div class="top-bar"><div class="top-bar-dark"></div><div class="top-bar-orange"></div></div>
+    <div class="sheet-inner">
     <div class="watermark">
-      <img src="/logo-aivrasol-voucher.png" alt="" />
+      <div class="watermark-lockup">
+        <img src="/aivrasol-watermark-orange.png" alt="" />
+        <div class="watermark-div"></div>
+        <div class="watermark-pos">POS</div>
+      </div>
     </div>
     <div class="content-layer">
       <div class="header">
-        <div style="display: flex; align-items: center; background: #ffffff;">
-          <img src="/logo-aivrasol-voucher.png" alt="AivraSol" style="height: 96px; width: auto; object-fit: contain; margin: -12px 0 -12px -14px; background: #ffffff;" />
+        <div>
+          <div class="brand-lockup">
+            <img src="/aivrasol-wordmark-orange.png" alt="AivraSol" />
+            <span class="brand-div"></span>
+            <span class="brand-pos">POS</span>
+          </div>
+          <div style="font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; color: #64748B; text-transform: uppercase; margin-top: 5px;">Official Digital Voucher</div>
         </div>
         <div style="text-align: right;">
           <div class="doc-title">${headerMeta.title}</div>
@@ -389,7 +412,7 @@ export function RenewalVoucherModal({
       <div class="grid-2">
         <div class="box">
           <div class="box-label">Issued By (Provider)</div>
-          <div style="font-weight: 700; font-size: 13px; margin-bottom: 4px;">${voucher.seller_snapshot?.name || "AivraSol Technologies (Mediqoo Cloud)"}</div>
+          <div style="font-weight: 700; font-size: 13px; margin-bottom: 4px;">${formatVoucherProviderName(voucher.seller_snapshot?.name)}</div>
           <div>Support: ${voucher.seller_snapshot?.email || "support@aivrasol.com"}</div>
           <div>Website: ${voucher.seller_snapshot?.website || "www.aivrasol.com"}</div>
           <div>Location: ${voucher.seller_snapshot?.address || "Pakistan"}</div>
@@ -409,13 +432,13 @@ export function RenewalVoucherModal({
         <div class="kv-row"><span class="kv-key">Product:</span><span class="kv-val">${lic.product_name || "AivraSol Pharmacy POS"}</span></div>
         <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "License Expiry:" : "Previous Expiry:"}</span><span class="kv-val">${headerMeta.isActivation ? (per.is_lifetime ? "Lifetime / Never" : fmtDate(per.new_expiry || voucher.new_expiry)) : per.previous_expiry ? fmtDate(per.previous_expiry) : "Initial / None"}</span></div>
         <div class="kv-row"><span class="kv-key">License Key:</span><span class="kv-val" style="font-family: monospace;">${lic.license_key_masked || lic.license_key || "—"}</span></div>
-        <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "Next Payment Date:" : "New Authoritative Expiry:"}</span><span class="kv-val" style="color: #009A4D;">${headerMeta.isActivation ? nextPaymentLabel : per.is_lifetime ? "Lifetime / Never" : fmtDate(per.new_expiry || voucher.new_expiry)}</span></div>
+        <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "Next Payment Date:" : "New Authoritative Expiry:"}</span><span class="kv-val" style="color: #EA580C;">${headerMeta.isActivation ? nextPaymentLabel : per.is_lifetime ? "Lifetime / Never" : fmtDate(per.new_expiry || voucher.new_expiry)}</span></div>
         <div class="kv-row"><span class="kv-key">Plan / Billing Model:</span><span class="kv-val">${planSummary}</span></div>
         <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "Recurring Schedule:" : "Renewal Period:"}</span><span class="kv-val">${headerMeta.isActivation ? (recurringEnabled ? "Enabled" : "Not Required") : `${fmtDate(per.renewal_start)} → ${per.is_lifetime ? "Lifetime" : fmtDate(per.renewal_end || per.new_expiry)}`}</span></div>
         <div class="kv-row"><span class="kv-key">Allowed Terminals:</span><span class="kv-val">${lic.allowed_seats || 1} POS Seat(s)</span></div>
         <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "Activation Scope:" : "Extension Duration:"}</span><span class="kv-val">${per.extension_duration_label || "Standard Cycle"}</span></div>
         <div class="kv-row"><span class="kv-key">Deployment:</span><span class="kv-val">${lic.project_name || "AivraSol Pharmacy POS"}</span></div>
-        <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "License Status:" : "Status After Renewal:"}</span><span class="kv-val" style="color: #009A4D;">${lic.status_after_renewal || "Active"}</span></div>
+        <div class="kv-row"><span class="kv-key">${headerMeta.isActivation ? "License Status:" : "Status After Renewal:"}</span><span class="kv-val" style="color: #15803D;">${lic.status_after_renewal || "Active"}</span></div>
       </div>
 
       <div class="section-title">Financial Breakdown</div>
@@ -463,26 +486,27 @@ export function RenewalVoucherModal({
 
       <div class="sig-row">
         <div style="font-size: 10.5px; color: #475569;">
-          <div style="font-weight: 700; color: #009A4D; text-transform: uppercase; letter-spacing: 0.05em;">Digital Verification Record</div>
+          <div style="font-weight: 700; color: #EA580C; text-transform: uppercase; letter-spacing: 0.05em;">Digital Verification Record</div>
           <div style="font-family: monospace; margin-top: 2px;">Hash: ${voucher.verification_hash || voucherNo}</div>
           <div style="color: #64748b;">support@aivrasol.com • www.aivrasol.com</div>
         </div>
         <div class="sig-box">
           <svg viewBox="0 0 230 62" width="185" height="50" style="display: block; margin: 0 auto -4px;">
             <path d="${ABDULREHMAN_SIGNATURE_PATHS.mainStroke}" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="${ABDULREHMAN_SIGNATURE_PATHS.crossAndFlourish}" fill="none" stroke="#009A4D" stroke-width="1.6" stroke-linecap="round" />
-            <path d="${ABDULREHMAN_SIGNATURE_PATHS.dots}" fill="none" stroke="#009A4D" stroke-width="2.4" stroke-linecap="round" />
+            <path d="${ABDULREHMAN_SIGNATURE_PATHS.crossAndFlourish}" fill="none" stroke="#EA580C" stroke-width="1.6" stroke-linecap="round" />
+            <path d="${ABDULREHMAN_SIGNATURE_PATHS.dots}" fill="none" stroke="#EA580C" stroke-width="2.4" stroke-linecap="round" />
           </svg>
           <div class="sig-line">Authorized &amp; Verified Signature</div>
-          <div class="sig-sub">AivraSol Billing &amp; Licensing Authority</div>
+          <div class="sig-sub">AivraSolPOS Billing &amp; Licensing Authority</div>
         </div>
       </div>
 
       <div class="footer">
         <div class="disclaimer">
-          <strong>Disclaimer:</strong> This payment voucher is a digital receipt issued by AivraSol for subscription and license verification only and is not valid for banking, tax, or official financial institution purposes.
+          <strong>Disclaimer:</strong> This payment voucher is a digital receipt issued by AivraSolPOS for subscription and license verification only and is not valid for banking, tax, or official financial institution purposes.
         </div>
       </div>
+    </div>
     </div>
   </div>
   <script>
@@ -517,20 +541,20 @@ export function RenewalVoucherModal({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
-        <DialogHeader className="px-6 py-3.5 border-b bg-slate-900 text-white shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <DialogTitle className="text-base font-semibold flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-400 shrink-0" />
+      <DialogContent className="w-[calc(100vw-1rem)] max-w-4xl max-h-[92svh] flex flex-col p-0 sm:p-0 gap-0 overflow-hidden [&>button]:hidden">
+        <DialogHeader className="px-4 sm:px-5 py-3 border-b border-white/10 border-t-4 border-t-[#EA580C] bg-[#0C0E12] text-white shrink-0 space-y-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <DialogTitle className="text-sm sm:text-base font-semibold flex items-center gap-2 min-w-0 text-white">
+              <ShieldCheck className="h-5 w-5 text-[#FB923C] shrink-0" />
               <span className="truncate">{headerMeta.title}</span>
             </DialogTitle>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {voucher && (
                 <>
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="h-8 text-xs gap-1.5"
+                    className="h-8 text-xs gap-1.5 bg-white text-slate-900 hover:bg-stone-100"
                     disabled={sendingEmail}
                     onClick={handleSendEmail}
                   >
@@ -544,7 +568,7 @@ export function RenewalVoucherModal({
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="h-8 text-xs gap-1.5"
+                    className="h-8 text-xs gap-1.5 bg-white text-slate-900 hover:bg-stone-100"
                     onClick={handlePrint}
                   >
                     <Printer className="h-3.5 w-3.5" />
@@ -552,7 +576,7 @@ export function RenewalVoucherModal({
                   </Button>
                   <Button
                     size="sm"
-                    className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="h-8 text-xs gap-1.5 bg-[#EA580C] hover:bg-[#C2410C] text-white"
                     onClick={handleDownloadPdf}
                   >
                     <Download className="h-3.5 w-3.5" />
@@ -563,8 +587,9 @@ export function RenewalVoucherModal({
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-8 w-8 text-slate-300 hover:text-white hover:bg-slate-800"
+                className="h-8 w-8 text-zinc-300 hover:text-white hover:bg-white/10"
                 onClick={onClose}
+                aria-label="Close voucher"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -572,10 +597,10 @@ export function RenewalVoucherModal({
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-6 bg-slate-50 dark:bg-slate-950">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 bg-[#F6F5F3] dark:bg-slate-950">
           {loading ? (
             <div className="py-20 text-center text-sm text-muted-foreground animate-pulse">
-              Loading official AivraSol voucher…
+              Loading official AivraSolPOS voucher…
             </div>
           ) : error ? (
             <div className="py-16 text-center space-y-2">
@@ -587,29 +612,47 @@ export function RenewalVoucherModal({
               No voucher selected.
             </div>
           ) : (
-            <div className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-              {/* Top Emerald Brand Accent */}
-              <div className="h-2 bg-[#009A4D] relative z-10" />
-
-              {/* Full-Page AivraSol Watermark Behind Voucher Content */}
-              <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center z-0">
-                <img
-                  src="/logo-aivrasol-voucher.png"
-                  alt=""
-                  aria-hidden="true"
-                  className="w-[580px] sm:w-[720px] max-w-[96%] h-auto object-contain opacity-[0.12]"
-                />
+            <div className="relative bg-white dark:bg-slate-900 border border-stone-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
+              {/* Top Obsidian & Orange Split Accent */}
+              <div className="flex h-2 relative z-10">
+                <div className="w-[72%] bg-[#0C0E12]" />
+                <div className="w-[28%] bg-[#EA580C]" />
               </div>
 
-              <div className="relative z-10 p-6 space-y-6">
+              {/* Full-Page Pure Orange AivraSol | POS Watermark */}
+              <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center z-0 overflow-hidden">
+                <div className="flex -rotate-[18deg] items-center gap-3 opacity-[0.08]">
+                  <img
+                    src="/aivrasol-watermark-orange.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-[240px] sm:w-[340px] h-auto object-contain"
+                  />
+                  <span className="h-9 sm:h-12 w-[3px] rounded-full bg-[#EA580C]" />
+                  <span className="font-display text-4xl sm:text-5xl font-extrabold leading-none tracking-[-0.03em] text-[#EA580C]">
+                    POS
+                  </span>
+                </div>
+              </div>
+
+              <div className="relative z-10 p-4 sm:p-6 space-y-5 sm:space-y-6">
                 {/* 1. Brand Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
-                  <div className="flex items-center bg-white rounded-xl">
-                    <img
-                      src="/logo-aivrasol-voucher.png"
-                      alt="AivraSol Logo"
-                      className="h-24 sm:h-28 w-auto object-contain -my-3 -ml-3"
-                    />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-stone-200 dark:border-slate-800">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-2.5">
+                      <img
+                        src="/aivrasol-wordmark-orange.png"
+                        alt="AivraSol"
+                        className="h-7 sm:h-8 w-auto object-contain"
+                      />
+                      <span className="h-6 w-[1.5px] rounded-full bg-stone-300" />
+                      <span className="font-display text-[26px] sm:text-[30px] font-extrabold leading-none tracking-[-0.03em] text-[#EA580C]">
+                        POS
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                      Official Digital Voucher
+                    </p>
                   </div>
 
                   <div className="sm:text-right space-y-1">
@@ -647,13 +690,12 @@ export function RenewalVoucherModal({
                 {/* 2. Issuer & Pharmacy / License Holder */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/25 dark:bg-slate-950/30 p-4 text-xs space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#009A4D] flex items-center gap-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#EA580C] flex items-center gap-1.5">
                       <Building2 className="h-3.5 w-3.5" />
                       Issued By (Provider)
                     </div>
                     <div className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                      {voucher.seller_snapshot?.name ||
-                        "AivraSol Technologies (Mediqoo Cloud)"}
+                      {formatVoucherProviderName(voucher.seller_snapshot?.name)}
                     </div>
                     <div className="text-slate-600 dark:text-slate-400">
                       Support:{" "}
@@ -676,7 +718,7 @@ export function RenewalVoucherModal({
                   </div>
 
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/25 dark:bg-slate-950/30 p-4 text-xs space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#009A4D] flex items-center gap-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#EA580C] flex items-center gap-1.5">
                       <Building2 className="h-3.5 w-3.5" />
                       Pharmacy / License Holder
                     </div>
@@ -715,7 +757,7 @@ export function RenewalVoucherModal({
                 {/* 3. Subscription & License Details */}
                 <div className="space-y-2">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <KeyRound className="h-3.5 w-3.5 text-[#009A4D]" />
+                    <KeyRound className="h-3.5 w-3.5 text-[#EA580C]" />
                     Subscription &amp; License Details
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2 rounded-lg border border-slate-200 dark:border-slate-800 p-4 text-xs bg-transparent">
@@ -749,7 +791,7 @@ export function RenewalVoucherModal({
                       <span className="text-slate-500">
                         {headerMeta.isActivation ? "Next Payment Date:" : "New Expiry Date:"}
                       </span>
-                      <span className="font-bold text-[#009A4D]">
+                      <span className="font-bold text-[#EA580C]">
                         {headerMeta.isActivation
                           ? nextPaymentLabel
                           : per.is_lifetime
@@ -803,13 +845,13 @@ export function RenewalVoucherModal({
                 {/* 4. Financial Breakdown */}
                 <div className="space-y-2">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <CreditCard className="h-3.5 w-3.5 text-[#009A4D]" />
+                    <CreditCard className="h-3.5 w-3.5 text-[#EA580C]" />
                     Financial Breakdown
                   </div>
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
                     <table className="w-full text-xs">
                       <thead>
-                        <tr className="bg-slate-100/50 dark:bg-slate-800/50 text-slate-900 dark:text-slate-100 border-b-2 border-[#009A4D]">
+                        <tr className="bg-slate-100/50 dark:bg-slate-800/50 text-slate-900 dark:text-slate-100 border-b-2 border-[#EA580C]">
                           <th className="py-2.5 px-4 text-left font-bold uppercase tracking-wider text-[10px]">
                             Description
                           </th>
@@ -884,7 +926,7 @@ export function RenewalVoucherModal({
                           <tr className="bg-slate-50/40 dark:bg-slate-800/20">
                             <td className="py-2 px-4 text-slate-600 dark:text-slate-300">
                               Configured Recurring Schedule ({planSummary} • Next Due:{" "}
-                              <span className="font-semibold text-[#009A4D]">
+                              <span className="font-semibold text-[#EA580C]">
                                 {nextPaymentLabel}
                               </span>
                               )
@@ -939,7 +981,7 @@ export function RenewalVoucherModal({
                             )}
                           </td>
                         </tr>
-                        <tr className="bg-emerald-50/35 dark:bg-emerald-950/20 font-bold text-[#009A4D]">
+                        <tr className="bg-orange-50/60 dark:bg-orange-950/25 font-bold text-[#C2410C]">
                           <td className="py-2.5 px-4">Amount Paid</td>
                           <td className="py-2.5 px-4 text-right">
                             {fmtMoney(
@@ -1013,7 +1055,7 @@ export function RenewalVoucherModal({
                 </div>
 
                 {showTerms && (
-                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 border-l-4 border-l-[#009A4D] bg-slate-50/75 dark:bg-slate-800/30 p-3.5 space-y-1.5">
+                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 border-l-4 border-l-[#EA580C] bg-orange-50/40 dark:bg-orange-950/20 p-3.5 space-y-1.5">
                     <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                       {VOUCHER_TERMS_TITLE}
                     </div>
@@ -1029,7 +1071,7 @@ export function RenewalVoucherModal({
                 {/* 6. Digital Verification & Handwritten Signature Block */}
                 <div className="pt-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                   <div className="space-y-1 text-xs">
-                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#009A4D]">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#EA580C]">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Digital Verification Record
                     </div>
@@ -1059,14 +1101,14 @@ export function RenewalVoucherModal({
                         <path
                           d={ABDULREHMAN_SIGNATURE_PATHS.crossAndFlourish}
                           fill="none"
-                          stroke="#009A4D"
+                          stroke="#EA580C"
                           strokeWidth="1.6"
                           strokeLinecap="round"
                         />
                         <path
                           d={ABDULREHMAN_SIGNATURE_PATHS.dots}
                           fill="none"
-                          stroke="#009A4D"
+                          stroke="#EA580C"
                           strokeWidth="2.4"
                           strokeLinecap="round"
                         />
@@ -1074,8 +1116,8 @@ export function RenewalVoucherModal({
                       <div className="border-t border-slate-700 pt-1 text-[11px] font-bold text-slate-900 dark:text-slate-100">
                         Authorized &amp; Verified Signature
                       </div>
-                      <div className="text-[10px] font-semibold text-[#009A4D]">
-                        AivraSol Billing &amp; Licensing Authority
+                      <div className="text-[10px] font-semibold text-[#EA580C]">
+                        AivraSolPOS Billing &amp; Licensing Authority
                       </div>
                     </div>
                   </div>
@@ -1087,7 +1129,7 @@ export function RenewalVoucherModal({
                     <span className="font-bold text-slate-700 dark:text-slate-300">
                       Disclaimer:
                     </span>{" "}
-                    This payment voucher is a digital receipt issued by AivraSol
+                    This payment voucher is a digital receipt issued by AivraSolPOS
                     for subscription and license verification only and is not
                     valid for banking, tax, or official financial institution
                     purposes.

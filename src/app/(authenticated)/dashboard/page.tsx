@@ -8,7 +8,7 @@ import { getServerSession } from "next-auth";
 import { AdminExecutiveDashboard } from "@/components/dashboard/AdminExecutiveDashboard";
 
 export const metadata = {
-  title: "Dashboard · AivraSolPOS Admin Server",
+  title: "Dashboard · AivrasolPos Server",
   description: "AivraSolPOS executive revenue, growth, and pharmacy server dashboard.",
 };
 

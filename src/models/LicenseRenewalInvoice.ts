@@ -161,7 +161,7 @@ const LicenseRenewalInvoiceSchema = new Schema<ILicenseRenewalInvoice>(
     old_expiry: { type: Date, default: null },
     new_expiry: { type: Date, default: null },
     seller_snapshot: {
-      name: { type: String, required: true, default: "AivraSol Technologies (Mediqoo Cloud)" },
+      name: { type: String, required: true, default: "AivraSolPOS" },
       product_line: { type: String, default: "AivraSol Pharmacy POS & Cloud Management Suite" },
       email: { type: String, default: "support@aivrasol.com" },
       phone: { type: String, default: "+92 300 0000000" },

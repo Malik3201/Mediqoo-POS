@@ -91,7 +91,7 @@ export default function AuthenticatedLayout({
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-orange-200/90 bg-orange-50/80 px-2.5 py-1 text-[11px] font-semibold text-[#C2410C] dark:border-orange-900 dark:bg-orange-950/40 dark:text-orange-300">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Admin Server
+                AivrasolPos Server
               </span>
               <Link
                 href="/"

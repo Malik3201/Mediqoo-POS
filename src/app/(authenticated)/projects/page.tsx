@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 type Client = { id: string; name: string };
 type Template = { id: string; name: string; slug: string; modules: string[]; version: string };
@@ -105,6 +106,7 @@ export default function ProjectsPage() {
       business_templates: templates.find((t: any) => t.id === r.template_id) || null,
     }));
   }, [rawRows, clients, templates]);
+  const pagination = useClientPagination(rows, 15, [rows.length]);
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
@@ -205,7 +207,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
             <Rocket className="h-6 w-6 text-primary" />
@@ -253,7 +255,7 @@ export default function ProjectsPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((r) => (
+              pagination.pageItems.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="font-medium">
                     {r.name}
@@ -277,6 +279,14 @@ export default function ProjectsPage() {
             )}
           </TableBody>
         </Table>
+        <TablePagination
+          totalItems={pagination.totalItems}
+          currentPage={pagination.page}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="projects"
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

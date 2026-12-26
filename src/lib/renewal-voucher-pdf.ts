@@ -7,9 +7,10 @@ import "pdfkit/standard-fonts/Courier";
 import "pdfkit/standard-fonts/CourierBold";
 import fs from "fs";
 import path from "path";
-import { VOUCHER_LOGO_BASE64 } from "./voucher-logo-data";
+import { VOUCHER_LOGO_BASE64, VOUCHER_WATERMARK_ORANGE_BASE64 } from "./voucher-logo-data";
 import {
   formatRecurringPlanSummary,
+  formatVoucherProviderName,
   getVoucherHeaderMeta,
   hasAcceptanceTerms,
   VOUCHER_CONFIDENTIALITY_TERM,
@@ -43,18 +44,18 @@ export function drawAbdulrehmanSignaturePdf(
   doc
     .path(ABDULREHMAN_SIGNATURE_PATHS.crossAndFlourish)
     .lineWidth(1.6)
-    .strokeColor("#009A4D")
+    .strokeColor("#EA580C")
     .stroke();
   doc
     .path(ABDULREHMAN_SIGNATURE_PATHS.dots)
     .lineWidth(2.4)
-    .strokeColor("#009A4D")
+    .strokeColor("#EA580C")
     .stroke();
   doc.restore();
 }
 
 export function getAivraSolLogoBuffer(): Buffer {
-  const logoPath = path.join(process.cwd(), "public", "logo-aivrasol-voucher.png");
+  const logoPath = path.join(process.cwd(), "public", "aivrasol-wordmark-orange.png");
   try {
     if (fs.existsSync(logoPath)) {
       return fs.readFileSync(logoPath);
@@ -63,6 +64,88 @@ export function getAivraSolLogoBuffer(): Buffer {
     // Fallback to embedded base64
   }
   return Buffer.from(VOUCHER_LOGO_BASE64, "base64");
+}
+
+export function getAivraSolOrangeWatermarkBuffer(): Buffer {
+  const wmPath = path.join(process.cwd(), "public", "aivrasol-watermark-orange.png");
+  try {
+    if (fs.existsSync(wmPath)) {
+      return fs.readFileSync(wmPath);
+    }
+  } catch {
+    // Fallback to embedded base64
+  }
+  return Buffer.from(VOUCHER_WATERMARK_ORANGE_BASE64, "base64");
+}
+
+/**
+ * Draws the official modern AivraSol | POS logo lockup (orange diamond i + bold orange POS)
+ * onto any PDFKit document.
+ */
+export function drawAivraSolPosLockupPdf(
+  doc: PDFKit.PDFDocument,
+  x: number,
+  y: number,
+  wordmarkWidth = 112
+) {
+  const wordmarkHeight = (wordmarkWidth * 57) / 300;
+  try {
+    doc.image(getAivraSolLogoBuffer(), x, y, { width: wordmarkWidth });
+  } catch {
+    // Non-fatal
+  }
+  const divX = x + wordmarkWidth + 8;
+  doc
+    .save()
+    .moveTo(divX, y + 1)
+    .lineTo(divX, y + wordmarkHeight - 1)
+    .strokeColor("#D6D3D1")
+    .lineWidth(1.2)
+    .stroke()
+    .fillColor("#EA580C")
+    .font("Helvetica-Bold")
+    .fontSize(Math.round(wordmarkHeight * 0.96))
+    .text("POS", divX + 8, y + wordmarkHeight * 0.08, { lineBreak: false })
+    .restore();
+}
+
+/**
+ * Draws the soft full-page orange AivraSol | POS watermark centered behind PDF content.
+ */
+export function drawAivraSolWatermarkPdf(
+  doc: PDFKit.PDFDocument,
+  pageWidth = 595.28,
+  centerY = 410
+) {
+  try {
+    const wmWidth = 310;
+    const wmHeight = (wmWidth * 57) / 300;
+    const totalW = wmWidth + 115;
+    const startX = (pageWidth - totalW) / 2;
+    const startY = centerY - wmHeight / 2;
+    doc.save();
+    doc.opacity(0.085);
+    doc.translate(pageWidth / 2, centerY);
+    doc.rotate(-18);
+    doc.translate(-pageWidth / 2, -centerY);
+    doc.image(getAivraSolOrangeWatermarkBuffer(), startX, startY, { width: wmWidth });
+    const divX = startX + wmWidth + 14;
+    doc
+      .moveTo(divX, startY + 2)
+      .lineTo(divX, startY + wmHeight - 2)
+      .strokeColor("#EA580C")
+      .lineWidth(3)
+      .stroke();
+    doc
+      .fillColor("#EA580C")
+      .font("Helvetica-Bold")
+      .fontSize(52)
+      .text("POS", divX + 14, startY + 5, { lineBreak: false });
+    doc.opacity(1);
+    doc.restore();
+  } catch {
+    // Non-fatal
+  }
 }
 
 function fmtDate(d: any): string {
@@ -145,29 +228,20 @@ export async function generateRenewalVoucherPdfBuffer(
   const includeTerms = hasAcceptanceTerms(voucher);
   const setup = voucher.setup_snapshot || null;
 
-  const logoBuffer = getAivraSolLogoBuffer();
+  // 0. Full-Page Centered Orange AivraSol | POS Watermark Behind Voucher Content
+  drawAivraSolWatermarkPdf(doc, pageWidth, 420);
 
-  // 0. Full-Page Centered AivraSol Watermark Behind Voucher Content
-  try {
-    const wmWidth = 560;
-    doc.save();
-    doc.opacity(0.125);
-    doc.image(logoBuffer, (pageWidth - wmWidth) / 2, 130, { width: wmWidth });
-    doc.opacity(1);
-    doc.restore();
-  } catch {
-    // Ignore watermark error if any
-  }
+  // Top Obsidian Black & AivraSol Orange Brand Bar
+  doc.rect(0, 0, pageWidth * 0.72, 8).fill("#0C0E12");
+  doc.rect(pageWidth * 0.72, 0, pageWidth * 0.28, 8).fill("#EA580C");
 
-  // Top Emerald Brand Bar
-  doc.rect(0, 0, pageWidth, 8).fill("#009A4D");
-
-  // Left Header: Large AivraSol Logo on clean white background (no extra subtitle text)
-  try {
-    doc.image(logoBuffer, margin - 12, 12, { width: 102 });
-  } catch {
-    // Ignore if image fails
-  }
+  // Left Header: Real Modern AivraSol | POS Logo Lockup
+  drawAivraSolPosLockupPdf(doc, margin, 36, 120);
+  doc
+    .fillColor("#64748B")
+    .font("Helvetica-Bold")
+    .fontSize(7.2)
+    .text("OFFICIAL DIGITAL VOUCHER", margin, 66);
 
   // Right Header: Voucher Title & Meta
   doc
@@ -244,7 +318,7 @@ export async function generateRenewalVoucherPdfBuffer(
 
   // Issuer
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(8)
     .text("ISSUED BY (PROVIDER)", margin + 12, y + 9);
@@ -252,11 +326,7 @@ export async function generateRenewalVoucherPdfBuffer(
     .fillColor("#0F172A")
     .font("Helvetica-Bold")
     .fontSize(9.5)
-    .text(
-      voucher.seller_snapshot?.name || "AivraSol Technologies (Mediqoo)",
-      margin + 12,
-      y + 22
-    );
+    .text(formatVoucherProviderName(voucher.seller_snapshot?.name), margin + 12, y + 22);
   doc
     .fillColor("#475569")
     .font("Helvetica")
@@ -280,7 +350,7 @@ export async function generateRenewalVoucherPdfBuffer(
   // Pharmacy / License Holder
   const rightX = margin + colWidth + 28;
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(8)
     .text("PHARMACY / LICENSE HOLDER", rightX, y + 9);
@@ -448,7 +518,7 @@ export async function generateRenewalVoucherPdfBuffer(
   doc
     .moveTo(margin, y + 19)
     .lineTo(pageWidth - margin, y + 19)
-    .strokeColor("#009A4D")
+    .strokeColor("#EA580C")
     .lineWidth(1.5)
     .stroke();
   doc
@@ -569,8 +639,8 @@ export async function generateRenewalVoucherPdfBuffer(
     "Amount Paid",
     fmtMoney(currency, fin.amount_paid ?? voucher.amount_paid ?? 0),
     true,
-    "#ECFDF5",
-    "#009A4D"
+    "#FFF7ED",
+    "#C2410C"
   );
   drawFinRow(
     "Remaining Balance",
@@ -665,7 +735,7 @@ export async function generateRenewalVoucherPdfBuffer(
   // Digital Verification & Handwritten Verified Signature Block
   const sigBlockY = Math.max(y + 4, 695);
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(8.5)
     .text("DIGITAL VERIFICATION RECORD", margin, sigBlockY + 14);
@@ -700,10 +770,10 @@ export async function generateRenewalVoucherPdfBuffer(
       align: "center",
     });
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(7.5)
-    .text("AivraSol Billing & Licensing Authority", sigBoxX, sigBlockY + 53, {
+    .text("AivraSolPOS Billing & Licensing Authority", sigBoxX, sigBlockY + 53, {
       width: sigBoxWidth,
       align: "center",
     });
@@ -719,7 +789,7 @@ export async function generateRenewalVoucherPdfBuffer(
     .font("Helvetica")
     .fontSize(7.5)
     .text(
-      "Disclaimer: This payment voucher is a digital receipt issued by AivraSol for subscription and license verification only and is not valid for banking, tax, or official financial institution purposes.",
+      "Disclaimer: This payment voucher is a digital receipt issued by AivraSolPOS for subscription and license verification only and is not valid for banking, tax, or official financial institution purposes.",
       margin + 10,
       footerY + 7,
       { align: "center", width: contentWidth - 20 }

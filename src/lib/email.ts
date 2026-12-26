@@ -34,23 +34,29 @@ const baseTemplate = (content: string) => `
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f6; margin: 0; padding: 40px 20px; color: #1e293b; }
     .container { max-width: 580px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01); }
-    .header { background-color: #ffffff; padding: 32px 32px 24px; text-align: center; border-bottom: 1px solid #f1f5f9; border-top: 5px solid #009A4D; }
-    .header img { max-height: 80px; display: block; margin: 0 auto; }
-    .content { padding: 40px 32px; font-size: 16px; line-height: 1.6; color: #334155; }
-    .footer { background-color: #f8fafc; padding: 32px; text-align: center; color: #64748b; font-size: 13px; border-top: 1px solid #e2e8f0; }
+    .header { background-color: #ffffff; padding: 28px 32px 20px; text-align: center; border-bottom: 1px solid #f1f5f9; border-top: 5px solid #EA580C; }
+    .header img { max-height: 36px; display: inline-block; vertical-align: middle; }
+    .content { padding: 36px 32px; font-size: 16px; line-height: 1.6; color: #334155; }
+    .footer { background-color: #f8fafc; padding: 28px; text-align: center; color: #64748b; font-size: 13px; border-top: 1px solid #e2e8f0; }
     .footer p { margin: 8px 0; }
     h1 { color: #0f172a; font-size: 24px; font-weight: 700; margin-top: 0; margin-bottom: 24px; letter-spacing: -0.02em; }
-    h2 { color: #009A4D; font-size: 20px; font-weight: 600; margin-top: 0; margin-bottom: 16px; }
+    h2 { color: #EA580C; font-size: 20px; font-weight: 600; margin-top: 0; margin-bottom: 16px; }
     p { margin-top: 0; margin-bottom: 16px; }
-    .btn { display: inline-block; background-color: #009A4D; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; margin-top: 24px; transition: background-color 0.2s; }
-    .quote { background-color: #f1f5f9; border-left: 4px solid #009A4D; padding: 20px; margin: 24px 0; border-radius: 0 8px 8px 0; font-style: italic; color: #475569; font-size: 15px; }
+    .btn { display: inline-block; background-color: #EA580C; color: #ffffff; padding: 12px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; margin-top: 24px; transition: background-color 0.2s; }
+    .quote { background-color: #FFF7ED; border-left: 4px solid #EA580C; padding: 20px; margin: 24px 0; border-radius: 0 8px 8px 0; font-style: italic; color: #475569; font-size: 15px; }
     strong { color: #0f172a; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="header">
-      <img src="${LOGO_URL}" alt="AivraSol Logo" />
+      <table style="margin:0 auto;border-collapse:collapse;">
+        <tr>
+          <td style="vertical-align:middle;"><img src="https://mediqoo.vercel.app/aivrasol-wordmark-orange.png" alt="AivraSol" style="height:24px;display:block;" /></td>
+          <td style="vertical-align:middle;padding:0 9px;"><span style="display:inline-block;width:1.5px;height:20px;background:#D6D3D1;"></span></td>
+          <td style="vertical-align:middle;font-size:21px;font-weight:800;color:#EA580C;letter-spacing:-0.03em;line-height:1;">POS</td>
+        </tr>
+      </table>
     </div>
     <div class="content">
       ${content}
@@ -238,7 +244,7 @@ export async function sendPortalInvite(
     <p>The portal gives you real-time visibility into your pharmacy's sales, inventory, and financial performance.</p>
     <p>To get started, click the button below to set your password and activate your account:</p>
     <div style="text-align: center; margin: 32px 0;">
-      <a href="${inviteUrl}" class="btn" style="display: inline-block; background-color: #009A4D; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
+      <a href="${inviteUrl}" class="btn" style="display: inline-block; background-color: #EA580C; color: #ffffff; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
         Set Password &amp; Activate Account
       </a>
     </div>
@@ -249,7 +255,7 @@ export async function sendPortalInvite(
     <p style="margin-top: 32px;">Best regards,<br><strong>The AivraSol Team</strong></p>
     <p style="font-size: 13px; color: #64748b; margin-top: 16px;">
       If the button above doesn't work, copy and paste this link into your browser:<br>
-      <a href="${inviteUrl}" style="color: #009A4D; word-break: break-all;">${inviteUrl}</a>
+      <a href="${inviteUrl}" style="color: #EA580C; word-break: break-all;">${inviteUrl}</a>
     </p>
   `;
 
@@ -405,7 +411,7 @@ export async function sendPaymentReceipt(paymentId: string) {
 
   // --- PDF Layout (Professional SaaS Receipt) ---
   // Header
-  doc.fillColor("#009A4D").fontSize(28).text("AIVRASOL", { align: "left" });
+  doc.fillColor("#EA580C").fontSize(26).text("AivraSolPOS", { align: "left" });
   doc.fillColor("#64748B").fontSize(10).text("Pharmacy POS", { align: "left" });
   
   doc.moveUp(2);
@@ -444,7 +450,7 @@ export async function sendPaymentReceipt(paymentId: string) {
     doc.text(`Usage Charges (Snapshot): ${payment.currency} ${payment.usage_amount_snapshot || 0}`);
   }
   doc.text(`Previous Outstanding: ${payment.currency} ${payment.outstanding_before || 0}`);
-  doc.fillColor("#009A4D").text(`Amount Paid: ${payment.currency} ${payment.amount_paid}`);
+  doc.fillColor("#EA580C").text(`Amount Paid: ${payment.currency} ${payment.amount_paid}`);
   doc.fillColor("#334155").text(`Outstanding After Payment: ${payment.currency} ${payment.outstanding_after || 0}`);
   
   doc.moveDown(2);
@@ -650,7 +656,7 @@ export async function sendVoucherEmail(
       );
     }
     rowsHtml.push(`<p><strong>Total Payable:</strong> ${escapeEmailHtml(currency)} ${formatEmailPkr(totalPayable)}</p>`);
-    rowsHtml.push(`<p style="color:#009A4D;"><strong>Amount Paid:</strong> ${escapeEmailHtml(currency)} ${formatEmailPkr(amountPaid)}</p>`);
+    rowsHtml.push(`<p style="color:#EA580C;"><strong>Amount Paid:</strong> ${escapeEmailHtml(currency)} ${formatEmailPkr(amountPaid)}</p>`);
     if (balance > 0) {
       rowsHtml.push(`<p style="color:#DC2626;"><strong>Remaining Balance:</strong> ${escapeEmailHtml(currency)} ${formatEmailPkr(balance)}</p>`);
     }
@@ -668,7 +674,7 @@ export async function sendVoucherEmail(
     const content = `
       <h1>Hello ${escapeEmailHtml(contactName)},</h1>
       <p>Please find attached your official <strong>${escapeEmailHtml(headerMeta.title)}</strong> issued for <strong>${escapeEmailHtml(clientName)}</strong>.</p>
-      <div style="background-color:#f8fafc;padding:18px;border-radius:8px;border-left:4px solid #009A4D;margin:20px 0;font-size:14px;">
+      <div style="background-color:#f8fafc;padding:18px;border-radius:8px;border-left:4px solid #EA580C;margin:20px 0;font-size:14px;">
         <p style="margin-top:0;"><strong>Voucher #:</strong> ${escapeEmailHtml(voucherNo)}</p>
         ${rowsHtml.join("\n")}
       </div>
@@ -939,7 +945,7 @@ export async function sendStorefrontOrderInvoiceEmail(params: {
 
       <div style="background: #F8FAF9; border-top: 1px solid #EEF3F0; padding: 16px 24px; text-align: center; font-size: 11.5px; color: #64748B;">
         <div>Thank you for choosing <strong>${escapeEmailHtml(pharmacyName)}</strong> — Get well soon!</div>
-        <div style="margin-top: 4px;">Powered by AivraSol Mediqoo Pharmacy POS</div>
+        <div style="margin-top: 4px;">Powered by AivraSolPOS</div>
       </div>
     </div>
   </body>
@@ -1391,10 +1397,10 @@ export async function sendAdminExpiry2DayAlert(params: {
       </table>
 
       <!-- Ready-to-Send Renewal Message Box -->
-      <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#009A4D;margin-bottom:8px;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#EA580C;margin-bottom:8px;">
         Ready-to-Send Client Renewal Message
       </div>
-      <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-left:4px solid #009A4D;border-radius:10px;padding:16px 18px;margin-bottom:18px;">
+      <div style="background:#FFF7ED;border:1px solid #FED7AA;border-left:4px solid #EA580C;border-radius:10px;padding:16px 18px;margin-bottom:18px;">
         <pre style="margin:0;white-space:pre-wrap;word-wrap:break-word;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;line-height:1.6;color:#1E293B;">${messageEscaped}</pre>
       </div>
 
@@ -1405,7 +1411,7 @@ export async function sendAdminExpiry2DayAlert(params: {
             <table style="margin:0 auto;border-collapse:collapse;">
               <tr>
                 <td style="padding:4px;">
-                  <a href="${escapeEmailHtml(snapshot.copyUrl)}" target="_blank" style="display:inline-block;background:#009A4D;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13.5px;padding:12px 22px;border-radius:9px;white-space:nowrap;">
+                  <a href="${escapeEmailHtml(snapshot.copyUrl)}" target="_blank" style="display:inline-block;background:#EA580C;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13.5px;padding:12px 22px;border-radius:9px;white-space:nowrap;">
                     &#128203; Copy Renewal Message
                   </a>
                 </td>

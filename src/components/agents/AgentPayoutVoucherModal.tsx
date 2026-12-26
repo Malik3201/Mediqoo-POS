@@ -144,10 +144,10 @@ export function AgentPayoutVoucherModal({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto p-0 border-border print:border-0 print:shadow-none print:max-w-none [&>button]:hidden">
-        <DialogHeader className="px-5 py-3.5 border-b bg-muted/40 flex flex-row items-center justify-between gap-2 print:hidden">
-          <DialogTitle className="text-base font-bold flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
+      <DialogContent className="w-[calc(100vw-1rem)] max-w-4xl max-h-[92svh] overflow-y-auto p-0 sm:p-0 gap-0 border-border print:border-0 print:shadow-none print:max-w-none [&>button]:hidden">
+        <DialogHeader className="px-4 sm:px-5 py-3 border-b border-white/10 border-t-4 border-t-[#EA580C] bg-[#0C0E12] text-white flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 print:hidden">
+          <DialogTitle className="text-sm sm:text-base font-bold flex items-center gap-2 text-white">
+            <ShieldCheck className="h-4 w-4 text-[#FB923C]" />
             Commission Payout Voucher
           </DialogTitle>
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -156,8 +156,8 @@ export function AgentPayoutVoucherModal({
                 {canEmail && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="h-8 text-xs"
+                    variant="secondary"
+                    className="h-8 text-xs bg-white text-slate-900 hover:bg-stone-100"
                     disabled={sendingEmail}
                     onClick={() => void handleSendEmail()}
                   >
@@ -169,19 +169,29 @@ export function AgentPayoutVoucherModal({
                     Email PDF
                   </Button>
                 )}
-                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={handlePrint}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 text-xs bg-white text-slate-900 hover:bg-stone-100"
+                  onClick={handlePrint}
+                >
                   <Printer className="h-3.5 w-3.5 mr-1" /> Print
                 </Button>
                 <Button
                   size="sm"
-                  className="h-8 text-xs bg-[#009A4D] hover:bg-[#007D3E] text-white"
+                  className="h-8 text-xs bg-[#EA580C] hover:bg-[#C2410C] text-white"
                   onClick={handleDownloadPdf}
                 >
                   <Download className="h-3.5 w-3.5 mr-1" /> Download PDF
                 </Button>
               </>
             )}
-            <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={onClose}>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-8 w-8 p-0 text-zinc-300 hover:text-white hover:bg-white/10"
+              onClick={onClose}
+            >
               <X className="h-4 w-4" />
             </Button>
           </div>
@@ -189,35 +199,52 @@ export function AgentPayoutVoucherModal({
 
         {loading ? (
           <div className="py-20 text-center text-sm text-muted-foreground flex flex-col items-center gap-2">
-            <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+            <Loader2 className="h-6 w-6 animate-spin text-[#EA580C]" />
             Loading official payout voucher…
           </div>
         ) : error ? (
           <div className="p-8 text-center text-sm text-rose-600">{error}</div>
         ) : voucher ? (
-          <div className="relative bg-white text-slate-900 p-6 sm:p-8 overflow-hidden">
-            {/* Watermark */}
-            <img
-              src="/logo-aivrasol-voucher.png"
-              alt=""
-              aria-hidden
-              className="pointer-events-none select-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] opacity-[0.06]"
-            />
+          <div className="relative bg-white text-slate-900 p-5 sm:p-8 overflow-hidden">
+            {/* Pure Orange AivraSol | POS Watermark */}
+            <div className="pointer-events-none select-none absolute inset-0 flex items-center justify-center z-0 overflow-hidden">
+              <div className="flex -rotate-[18deg] items-center gap-3 opacity-[0.075]">
+                <img
+                  src="/aivrasol-watermark-orange.png"
+                  alt=""
+                  aria-hidden
+                  className="w-[240px] sm:w-[320px] h-auto object-contain"
+                />
+                <span className="h-9 sm:h-11 w-[3px] rounded-full bg-[#EA580C]" />
+                <span className="font-display text-4xl sm:text-5xl font-extrabold leading-none text-[#EA580C]">
+                  POS
+                </span>
+              </div>
+            </div>
 
-            {/* Top Split Brand Bar */}
-            <div className="flex h-2 w-full rounded-full overflow-hidden mb-5">
-              <div className="w-[65%] bg-[#009A4D]" />
-              <div className="w-[35%] bg-[#D85A30]" />
+            {/* Top Obsidian & Orange Split Brand Bar */}
+            <div className="flex h-2 w-full rounded-full overflow-hidden mb-5 relative z-10">
+              <div className="w-[72%] bg-[#0C0E12]" />
+              <div className="w-[28%] bg-[#EA580C]" />
             </div>
 
             {/* Header */}
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/logo-aivrasol-voucher.png"
-                  alt="AivraSol"
-                  className="h-14 w-auto object-contain"
-                />
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2">
+                  <img
+                    src="/aivrasol-wordmark-orange.png"
+                    alt="AivraSol"
+                    className="h-6 sm:h-7 w-auto object-contain"
+                  />
+                  <span className="h-5 w-[1.5px] rounded-full bg-stone-300" />
+                  <span className="font-display text-[22px] sm:text-[26px] font-extrabold leading-none tracking-[-0.03em] text-[#EA580C]">
+                    POS
+                  </span>
+                </div>
+                <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                  Partner Commission Voucher
+                </p>
               </div>
               <div className="sm:text-right space-y-1">
                 <h2 className="text-base font-extrabold text-slate-900">
@@ -241,11 +268,11 @@ export function AgentPayoutVoucherModal({
             {/* Two-column Issuer vs Agent */}
             <div className="relative z-10 grid sm:grid-cols-2 gap-3.5 mt-4">
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1 text-xs">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#009A4D] flex items-center gap-1">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#EA580C] flex items-center gap-1">
                   <Building2 className="h-3 w-3" /> Issued By (Payer)
                 </div>
-                <div className="text-sm font-bold text-slate-900">AivraSol Technologies</div>
-                <div className="text-slate-600">AivraSol Pharmacy POS Partner Program</div>
+                <div className="text-sm font-bold text-slate-900">AivraSolPOS</div>
+                <div className="text-slate-600">AivraSolPOS Partner Program</div>
                 <div className="text-slate-600">support@aivrasol.com · www.aivrasol.com</div>
                 <div className="text-slate-500 pt-0.5">
                   Processed By: <strong>{voucher.recorded_by_name || "Super Admin"}</strong>
@@ -309,7 +336,7 @@ export function AgentPayoutVoucherModal({
                   <span>Remaining Balance Before This Payout</span>
                   <span className="font-mono font-bold">{fmtPkr(voucher.summary?.balance_before)}</span>
                 </div>
-                <div className="flex justify-between px-4 py-2.5 border-b border-slate-200 bg-emerald-50 text-[#009A4D] font-bold">
+                <div className="flex justify-between px-4 py-2.5 border-b border-slate-200 bg-orange-50/70 text-[#C2410C] font-bold">
                   <span>This Payout Amount (Disbursed Now)</span>
                   <span className="font-mono">- {fmtPkr(voucher.summary?.this_payout)}</span>
                 </div>
@@ -361,7 +388,7 @@ export function AgentPayoutVoucherModal({
                           <td className="px-3 py-1.5">{l.pharmacy_name}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{fmtPkr(l.deal_amount)}</td>
                           <td className="px-3 py-1.5 text-right tabular-nums">{l.commission_pct}%</td>
-                          <td className="px-3 py-1.5 text-right font-bold text-[#009A4D] tabular-nums">
+                          <td className="px-3 py-1.5 text-right font-bold text-[#EA580C] tabular-nums">
                             {fmtPkr(l.commission_amount)}
                           </td>
                         </tr>
@@ -375,7 +402,7 @@ export function AgentPayoutVoucherModal({
             {/* Signature & Verification Footer */}
             <div className="relative z-10 mt-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-3 border-t border-slate-200">
               <div className="text-xs space-y-1">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#009A4D]">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#EA580C]">
                   Digital Verification Record
                 </div>
                 <div className="font-mono font-bold text-slate-700">
@@ -398,14 +425,14 @@ export function AgentPayoutVoucherModal({
                   <path
                     d={ABDULREHMAN_SIGNATURE_PATHS.crossAndFlourish}
                     fill="none"
-                    stroke="#009A4D"
+                    stroke="#EA580C"
                     strokeWidth="1.9"
                     strokeLinecap="round"
                   />
                   <path
                     d={ABDULREHMAN_SIGNATURE_PATHS.dots}
                     fill="none"
-                    stroke="#009A4D"
+                    stroke="#EA580C"
                     strokeWidth="2.8"
                     strokeLinecap="round"
                   />
@@ -414,15 +441,15 @@ export function AgentPayoutVoucherModal({
                   <div className="text-[11px] font-bold text-slate-900">
                     Authorized &amp; Verified Signature
                   </div>
-                  <div className="text-[10px] font-bold text-[#009A4D]">
-                    AivraSol Partner Accounts Authority
+                  <div className="text-[10px] font-bold text-[#EA580C]">
+                    AivraSolPOS Partner Accounts Authority
                   </div>
                 </div>
               </div>
             </div>
 
             <div className="relative z-10 mt-4 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[10.5px] text-slate-500 text-center">
-              Disclaimer: This commission payout voucher is a digital receipt issued by AivraSol for partner settlement verification only and is not valid for banking, tax, or official financial institution purposes.
+              Disclaimer: This commission payout voucher is a digital receipt issued by AivraSolPOS for partner settlement verification only and is not valid for banking, tax, or official financial institution purposes.
             </div>
           </div>
         ) : null}

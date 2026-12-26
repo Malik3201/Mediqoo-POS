@@ -25,7 +25,7 @@ export function ComingSoon({
         <CardContent className="text-sm text-muted-foreground">
           <p>{description}</p>
           <p className="mt-2">
-            This module is planned for {milestone} on the AivraSolPOS Admin Server. Core
+            This module is planned for {milestone} on the AivrasolPos Server. Core
             authentication, database, telemetry, and licensing services are already live.
           </p>
         </CardContent>

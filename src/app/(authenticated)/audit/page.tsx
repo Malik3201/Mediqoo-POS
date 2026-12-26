@@ -13,10 +13,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, UserCheck } from "lucide-react";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 export default function AuditPage() {
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const pagination = useClientPagination(rows, 15, [rows.length]);
 
   const loadLogs = useCallback(async () => {
     setLoading(true);
@@ -75,7 +77,7 @@ export default function AuditPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                rows.map((row: any) => (
+                pagination.pageItems.map((row: any) => (
                   <TableRow key={row.id}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {new Date(row.created_at).toLocaleString()}
@@ -104,6 +106,14 @@ export default function AuditPage() {
               )}
             </TableBody>
           </Table>
+          <TablePagination
+            totalItems={pagination.totalItems}
+            currentPage={pagination.page}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="events"
+          />
         </CardContent>
       </Card>
     </div>

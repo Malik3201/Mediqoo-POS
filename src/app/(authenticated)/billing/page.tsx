@@ -42,6 +42,7 @@ import {
 import { isBefore, isAfter, addDays, startOfMonth, endOfMonth, differenceInDays, startOfDay, format } from "date-fns";
 import { RenewalVoucherModal } from "@/components/billing/RenewalVoucherModal";
 import { CompanyProfitModule } from "@/components/billing/CompanyProfitModule";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 export default function BillingPage() {
   const { data: licenses = [], isLoading: loadingLicenses, refetch: refetchLicenses } = useDataQuery("licenses", { populate: "clients,projects" });
@@ -614,6 +615,16 @@ export default function BillingPage() {
     paymentSearchQuery,
   ]);
 
+  const billingPagination = useClientPagination(filteredData, 15, [statusFilter, searchFilter]);
+  const paymentsPagination = useClientPagination(filteredRecordedPayments, 15, [
+    paymentDatePreset,
+    paymentFromDate,
+    paymentToDate,
+    paymentClientFilter,
+    paymentMethodFilter,
+    paymentSearchQuery,
+  ]);
+
   const recordedPaymentsTotals = useMemo(() => {
     let total = 0;
     let bankDigital = 0;
@@ -1001,7 +1012,7 @@ export default function BillingPage() {
           </Button>
           <Button
             size="sm"
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="bg-[#EA580C] hover:bg-[#C2410C] text-white"
             onClick={handleDownloadBankingStatementPdf}
           >
             <Download className="h-4 w-4 mr-1.5" />
@@ -1188,7 +1199,7 @@ export default function BillingPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              filteredData.map((item: any) => {
+              billingPagination.pageItems.map((item: any) => {
                 const isPerInvoice = item.isRecurring && item.license.billing?.model === "per_invoice";
                 const periodOutstanding = item.totalUnpaidAmountDue || 0;
                 const currency = item.license.billing?.currency || "PKR";
@@ -1341,17 +1352,25 @@ export default function BillingPage() {
             )}
           </TableBody>
         </Table>
+        <TablePagination
+          totalItems={billingPagination.totalItems}
+          currentPage={billingPagination.page}
+          pageSize={billingPagination.pageSize}
+          onPageChange={billingPagination.setPage}
+          onPageSizeChange={billingPagination.setPageSize}
+          itemLabel="licenses"
+        />
       </div>
 
       {/* ── RECORDED PAYMENTS & BANKING PROOF OF PAYMENT LEDGER ── */}
       <div
         id="recorded-payments-ledger"
-        className="rounded-xl border bg-card shadow-sm overflow-hidden space-y-4 p-5"
+        className="rounded-xl border bg-card shadow-sm overflow-hidden space-y-4 p-4 sm:p-5"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b pb-4">
           <div>
-            <div className="flex items-center gap-2">
-              <Receipt className="h-5 w-5 text-emerald-600" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Receipt className="h-5 w-5 text-[#EA580C]" />
               <h2 className="text-lg font-bold tracking-tight">
                 Recorded Payments &amp; Banking Proof Ledger
               </h2>
@@ -1367,7 +1386,7 @@ export default function BillingPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+              className="bg-[#EA580C] hover:bg-[#C2410C] text-white gap-1.5"
               onClick={handleDownloadBankingStatementPdf}
             >
               <Download className="h-4 w-4" />
@@ -1532,7 +1551,7 @@ export default function BillingPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredRecordedPayments.map((p: any) => (
+                paymentsPagination.pageItems.map((p: any) => (
                   <TableRow
                     key={p.id}
                     className="cursor-pointer hover:bg-muted/40"
@@ -1580,7 +1599,7 @@ export default function BillingPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 text-xs gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                          className="h-7 text-xs gap-1 border-orange-300 text-[#C2410C] hover:bg-orange-50"
                           disabled={busyPaymentVoucherId === p.id}
                           onClick={() => handleOpenOrGeneratePaymentVoucher(p)}
                         >
@@ -1632,6 +1651,14 @@ export default function BillingPage() {
               )}
             </TableBody>
           </Table>
+          <TablePagination
+            totalItems={paymentsPagination.totalItems}
+            currentPage={paymentsPagination.page}
+            pageSize={paymentsPagination.pageSize}
+            onPageChange={paymentsPagination.setPage}
+            onPageSizeChange={paymentsPagination.setPageSize}
+            itemLabel="payments"
+          />
         </div>
       </div>
 
@@ -1693,7 +1720,7 @@ export default function BillingPage() {
                     <div className="flex flex-wrap items-center gap-2 pt-4 mt-4 border-t border-emerald-200/70 dark:border-emerald-800/60">
                       <Button
                         size="sm"
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                        className="bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs"
                         onClick={() => {
                           setActiveVoucherDoc(renewalSuccess.voucher || null);
                           setActiveVoucherId(renewalSuccess.invoice_id);

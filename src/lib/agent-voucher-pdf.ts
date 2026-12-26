@@ -7,7 +7,8 @@ import "pdfkit/standard-fonts/Courier";
 import "pdfkit/standard-fonts/CourierBold";
 import {
   drawAbdulrehmanSignaturePdf,
-  getAivraSolLogoBuffer,
+  drawAivraSolPosLockupPdf,
+  drawAivraSolWatermarkPdf,
 } from "./renewal-voucher-pdf";
 
 function fmtDate(d: any): string {
@@ -105,30 +106,20 @@ export async function generateAgentPayoutVoucherPdfBuffer(
   const pageWidth = 595.28;
   const margin = 40;
   const contentWidth = pageWidth - margin * 2;
-  const logoBuffer = getAivraSolLogoBuffer();
+  // Orange Watermark
+  drawAivraSolWatermarkPdf(doc, pageWidth, 420);
 
-  // Watermark
-  try {
-    const wmWidth = 540;
-    doc.save();
-    doc.opacity(0.11);
-    doc.image(logoBuffer, (pageWidth - wmWidth) / 2, 135, { width: wmWidth });
-    doc.opacity(1);
-    doc.restore();
-  } catch {
-    // Non-fatal
-  }
+  // Top Obsidian Black & AivraSol Orange Split Brand Bar
+  doc.rect(0, 0, pageWidth * 0.72, 8).fill("#0C0E12");
+  doc.rect(pageWidth * 0.72, 0, pageWidth * 0.28, 8).fill("#EA580C");
 
-  // Top Emerald & Orange Split Brand Bar
-  doc.rect(0, 0, pageWidth * 0.65, 8).fill("#009A4D");
-  doc.rect(pageWidth * 0.65, 0, pageWidth * 0.35, 8).fill("#D85A30");
-
-  // Left logo
-  try {
-    doc.image(logoBuffer, margin - 12, 12, { width: 102 });
-  } catch {
-    // Non-fatal
-  }
+  // Left logo lockup
+  drawAivraSolPosLockupPdf(doc, margin, 36, 118);
+  doc
+    .fillColor("#64748B")
+    .font("Helvetica-Bold")
+    .fontSize(7.2)
+    .text("PARTNER COMMISSION VOUCHER", margin, 66);
 
   // Right header
   doc
@@ -202,7 +193,7 @@ export async function generateAgentPayoutVoucherPdfBuffer(
 
   // Left: Issuer
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(8)
     .text("ISSUED BY (PAYER)", margin + 12, y + 10);
@@ -210,12 +201,12 @@ export async function generateAgentPayoutVoucherPdfBuffer(
     .fillColor("#0F172A")
     .font("Helvetica-Bold")
     .fontSize(10.5)
-    .text("AivraSol Technologies", margin + 12, y + 24);
+    .text("AivraSolPOS", margin + 12, y + 24);
   doc
     .fillColor("#475569")
     .font("Helvetica")
     .fontSize(8.3)
-    .text("AivraSol Pharmacy POS Partner Program", margin + 12, y + 40)
+    .text("AivraSolPOS Partner Program", margin + 12, y + 40)
     .text("Email: support@aivrasol.com", margin + 12, y + 53)
     .text("Web: www.aivrasol.com", margin + 12, y + 66)
     .text(`Processed By: ${payload.recorded_by_name || "Super Admin"}`, margin + 12, y + 79);
@@ -339,8 +330,8 @@ export async function generateAgentPayoutVoucherPdfBuffer(
     "This Payout Amount (Disbursed Now)",
     `- ${fmtPkr(payload.summary.this_payout)}`,
     true,
-    "#ECFDF5",
-    "#009A4D"
+    "#FFF7ED",
+    "#C2410C"
   );
   drawFinRow(
     "Remaining Commission Payable After Payout",
@@ -412,7 +403,7 @@ export async function generateAgentPayoutVoucherPdfBuffer(
       doc.font("Helvetica").text(String(l.pharmacy_name || "—").slice(0, 36), margin + 72, y + 5.5, { width: 195, ellipsis: true });
       doc.text(fmtPkr(l.deal_amount), margin + 270, y + 5.5, { width: 78, align: "right" });
       doc.text(`${Number(l.commission_pct || 0)}%`, margin + 355, y + 5.5, { width: 45, align: "right" });
-      doc.fillColor("#009A4D").font("Helvetica-Bold").text(fmtPkr(l.commission_amount), margin + 408, y + 5.5, { width: contentWidth - 416, align: "right" });
+      doc.fillColor("#EA580C").font("Helvetica-Bold").text(fmtPkr(l.commission_amount), margin + 408, y + 5.5, { width: contentWidth - 416, align: "right" });
       y += 18;
     }
     if ((payload.linked_leads || []).length > 6) {
@@ -425,7 +416,7 @@ export async function generateAgentPayoutVoucherPdfBuffer(
   // Digital Verification + Signature block
   const sigBlockY = Math.max(y + 8, 690);
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(8.5)
     .text("DIGITAL VERIFICATION RECORD", margin, sigBlockY + 14);
@@ -455,10 +446,10 @@ export async function generateAgentPayoutVoucherPdfBuffer(
     .fontSize(8.5)
     .text("Authorized & Verified Signature", sigX, sigBlockY + 42, { width: sigW, align: "center" });
   doc
-    .fillColor("#009A4D")
+    .fillColor("#EA580C")
     .font("Helvetica-Bold")
     .fontSize(7.5)
-    .text("AivraSol Partner Accounts Authority", sigX, sigBlockY + 53, { width: sigW, align: "center" });
+    .text("AivraSolPOS Partner Accounts Authority", sigX, sigBlockY + 53, { width: sigW, align: "center" });
 
   // Footer Disclaimer
   const footerY = 766;
@@ -468,7 +459,7 @@ export async function generateAgentPayoutVoucherPdfBuffer(
     .font("Helvetica")
     .fontSize(7.4)
     .text(
-      "Disclaimer: This commission payout voucher is a digital receipt issued by AivraSol for partner settlement verification only and is not valid for banking, tax, or official financial institution purposes.",
+      "Disclaimer: This commission payout voucher is a digital receipt issued by AivraSolPOS for partner settlement verification only and is not valid for banking, tax, or official financial institution purposes.",
       margin + 10,
       footerY + 7,
       { align: "center", width: contentWidth - 20 }

@@ -1,5 +1,17 @@
 export type VoucherSetupType = "none" | "installation" | "lifetime";
 
+/**
+ * Normalizes legacy provider labels (e.g. "AivraSol Technologies (Mediqoo Cloud)")
+ * to the canonical brand name "AivraSolPOS" for display & PDFs without mutating stored history.
+ */
+export function formatVoucherProviderName(raw?: string | null): string {
+  const s = String(raw || "").trim();
+  if (!s || /mediqoo/i.test(s) || /^aivrasol technologies$/i.test(s)) {
+    return "AivraSolPOS";
+  }
+  return s;
+}
+
 export const VOUCHER_TERMS_TITLE =
   "Client Acknowledgment, Satisfaction & Pricing Confidentiality Notice";
 

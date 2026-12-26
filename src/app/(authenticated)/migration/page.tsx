@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 import {
   Dialog,
   DialogContent,
@@ -150,6 +151,7 @@ interface MigrationJobData {
 export default function DataMigrationPage() {
   const [activeTab, setActiveTab] = useState<string>("new");
   const [jobs, setJobs] = useState<MigrationJobData[]>([]);
+  const jobsPagination = useClientPagination(jobs, 10, [jobs.length]);
   const [loadingJobs, setLoadingJobs] = useState(false);
   const [pharmacies, setPharmacies] = useState<PharmacyOption[]>([]);
 
@@ -1011,7 +1013,7 @@ export default function DataMigrationPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {jobs.map((job) => (
+                      {jobsPagination.pageItems.map((job) => (
                         <tr key={job.id} className="hover:bg-muted/20">
                           <td className="py-3 px-4 font-mono font-medium">{job.job_number}</td>
                           <td className="py-3 px-4">
@@ -1098,6 +1100,17 @@ export default function DataMigrationPage() {
                     </tbody>
                   </table>
                 </div>
+              )}
+              {!loadingJobs && jobs.length > 0 && (
+                <TablePagination
+                  totalItems={jobsPagination.totalItems}
+                  currentPage={jobsPagination.page}
+                  pageSize={jobsPagination.pageSize}
+                  onPageChange={jobsPagination.setPage}
+                  onPageSizeChange={jobsPagination.setPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  itemLabel="migrations"
+                />
               )}
             </CardContent>
           </Card>

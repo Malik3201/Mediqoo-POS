@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 type Project = {
   id: string;
@@ -165,6 +166,7 @@ export default function LicensesPage() {
     [rawLicenseRows]
   );
   const hiddenTrialCount = (rawLicenseRows as any[]).length - rows.length;
+  const pagination = useClientPagination(rows, 15, [rows.length]);
   const { data: projects = [], isLoading: loadingProjects } = useDataQuery("projects");
   const { data: billingPeriods = [], isLoading: loadingPeriods } = useDataQuery("license_billing_periods");
   const { data: vouchers = [] } = useDataQuery("license_renewal_invoices");
@@ -755,7 +757,7 @@ export default function LicensesPage() {
                     </Button>
                     <Button
                       size="sm"
-                      className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                      className="h-7 text-xs bg-[#EA580C] hover:bg-[#C2410C] text-white font-semibold"
                       disabled={isUpdatingFreshStart}
                       onClick={() => {
                         const isRepeat = Boolean(r.fresh_start?.is_repeat_cycle_request || r.fresh_start?.previous_completed_at || (r.fresh_start?.authorization_version || 1) > 1);
@@ -809,7 +811,7 @@ export default function LicensesPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((r: any) => {
+              pagination.pageItems.map((r: any) => {
                 const operationalStatus = deriveOperationalStatus(r);
                 
                 // Find the relevant current billing period for this license
@@ -1081,7 +1083,7 @@ export default function LicensesPage() {
                         <Button
                           size="icon"
                           variant="ghost"
-                          className="h-8 w-8 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
+                          className="h-8 w-8 text-[#EA580C] hover:bg-orange-50 dark:text-orange-400 dark:hover:bg-orange-950/30"
                           title="Open or 1-Click Generate Official Payment Voucher"
                           disabled={generatingVoucherFor === r.id}
                           onClick={() => openOrGenerateLicenseVoucher(r)}
@@ -1124,6 +1126,14 @@ export default function LicensesPage() {
             )}
           </TableBody>
         </Table>
+        <TablePagination
+          totalItems={pagination.totalItems}
+          currentPage={pagination.page}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="licenses"
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -1982,7 +1992,7 @@ export default function LicensesPage() {
                           : fsStatus === "enabled"
                           ? "bg-amber-500 text-white"
                           : fsStatus === "completed"
-                            ? "bg-emerald-600 text-white font-bold"
+                            ? "bg-[#EA580C] text-white font-bold"
                             : fsStatus === "rejected"
                               ? "bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500"
                               : "bg-secondary text-secondary-foreground"
@@ -2051,7 +2061,7 @@ export default function LicensesPage() {
                       <Button
                         variant="default"
                         size="sm"
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                        className="bg-[#EA580C] hover:bg-[#C2410C] text-white font-semibold"
                         disabled={isUpdatingFreshStart}
                         onClick={() => {
                           if (isRepeat) {

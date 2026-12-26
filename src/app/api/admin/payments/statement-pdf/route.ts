@@ -13,7 +13,8 @@ import Project from "@/models/Project";
 import LicenseRenewalInvoice from "@/models/LicenseRenewalInvoice";
 import {
   drawAbdulrehmanSignaturePdf,
-  getAivraSolLogoBuffer,
+  drawAivraSolPosLockupPdf,
+  drawAivraSolWatermarkPdf,
 } from "@/lib/renewal-voucher-pdf";
 
 export const runtime = "nodejs";
@@ -205,32 +206,23 @@ export async function GET(req: NextRequest) {
     const pageWidth = 595.28;
     const margin = 36;
     const contentWidth = pageWidth - margin * 2;
-    const logoBuffer = getAivraSolLogoBuffer();
-
     const drawPageDecorations = () => {
-      // Top Emerald Brand Bar
-      doc.rect(0, 0, pageWidth, 8).fill("#009A4D");
-      // Full-Page Centered Watermark
-      try {
-        const wmWidth = 550;
-        doc.save();
-        doc.opacity(0.115);
-        doc.image(logoBuffer, (pageWidth - wmWidth) / 2, 135, { width: wmWidth });
-        doc.opacity(1);
-        doc.restore();
-      } catch {
-        // Ignore watermark error
-      }
+      // Top Obsidian Black & AivraSol Orange Brand Bar
+      doc.rect(0, 0, pageWidth * 0.72, 8).fill("#0C0E12");
+      doc.rect(pageWidth * 0.72, 0, pageWidth * 0.28, 8).fill("#EA580C");
+      // Full-Page Centered Orange Watermark
+      drawAivraSolWatermarkPdf(doc, pageWidth, 420);
     };
 
     drawPageDecorations();
 
-    // Header Logo on White Background
-    try {
-      doc.image(logoBuffer, margin - 10, 12, { width: 98 });
-    } catch {
-      // Ignore logo error
-    }
+    // Header Modern AivraSol | POS Logo Lockup
+    drawAivraSolPosLockupPdf(doc, margin, 36, 118);
+    doc
+      .fillColor("#64748B")
+      .font("Helvetica-Bold")
+      .fontSize(7.2)
+      .text("VERIFIED PAYMENT LEDGER", margin, 66);
 
     const stmtNo = `AV-STMT-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${String(
       enriched.length
@@ -245,7 +237,7 @@ export async function GET(req: NextRequest) {
         width: contentWidth,
       });
     doc
-      .fillColor("#009A4D")
+      .fillColor("#EA580C")
       .font("Helvetica-Bold")
       .fontSize(8.5)
       .text(
@@ -316,7 +308,7 @@ export async function GET(req: NextRequest) {
         label: "TOTAL SETTLED VOLUME",
         value: fmtMoney(currency, totalAmount),
         sub: "Gross verified receipts",
-        color: "#009A4D",
+        color: "#EA580C",
       },
       {
         label: "BANK & DIGITAL TRANSFERS",
@@ -369,7 +361,7 @@ export async function GET(req: NextRequest) {
       .font("Helvetica-Bold")
       .fontSize(8)
       .text(
-        "CERTIFYING ENTITY: AivraSol Technologies (Mediqoo Cloud)  •  support@aivrasol.com  •  www.aivrasol.com",
+        "CERTIFYING ENTITY: AivraSolPOS  •  support@aivrasol.com  •  www.aivrasol.com",
         margin + 10,
         y + 7
       );
@@ -411,7 +403,7 @@ export async function GET(req: NextRequest) {
       doc
         .moveTo(margin, topY + 20)
         .lineTo(pageWidth - margin, topY + 20)
-        .strokeColor("#009A4D")
+        .strokeColor("#EA580C")
         .lineWidth(1.5)
         .stroke();
       for (const col of cols) {
@@ -503,7 +495,7 @@ export async function GET(req: NextRequest) {
           .text(methodRef, cols[4].x, y + 6.5, { width: cols[4].w });
 
         doc
-          .fillColor("#009A4D")
+          .fillColor("#EA580C")
           .font("Helvetica-Bold")
           .fontSize(8.5)
           .text(fmtMoney(row.currency, row.amount_paid), cols[5].x, y + 6.5, {
@@ -527,10 +519,10 @@ export async function GET(req: NextRequest) {
         drawPageDecorations();
         y = 42;
       }
-      doc.rect(margin, y, contentWidth, 24).fill("#ECFDF5");
+      doc.rect(margin, y, contentWidth, 24).fill("#FFF7ED");
       doc
         .rect(margin, y, contentWidth, 24)
-        .strokeColor("#A7F3D0")
+        .strokeColor("#FDBA74")
         .lineWidth(0.75)
         .stroke();
       doc
@@ -545,7 +537,7 @@ export async function GET(req: NextRequest) {
           y + 7
         );
       doc
-        .fillColor("#009A4D")
+        .fillColor("#EA580C")
         .font("Helvetica-Bold")
         .fontSize(10)
         .text(fmtMoney(currency, totalAmount), cols[5].x - 30, y + 6.5, {
@@ -577,7 +569,7 @@ export async function GET(req: NextRequest) {
       .stroke();
 
     doc
-      .fillColor("#009A4D")
+      .fillColor("#EA580C")
       .font("Helvetica-Bold")
       .fontSize(8)
       .text(
@@ -590,7 +582,7 @@ export async function GET(req: NextRequest) {
       .font("Helvetica")
       .fontSize(7.5)
       .text(
-        "This Official Statement of Recorded Payments certifies that the transactions listed above have been duly received, verified, and settled in the AivraSol Technologies financial ledger. This document is valid as official proof of payment for banking, financial institution, accounting, and audit purposes.",
+        "This Official Statement of Recorded Payments certifies that the transactions listed above have been duly received, verified, and settled in the AivraSolPOS financial ledger. This document is valid as official proof of payment for banking, financial institution, accounting, and audit purposes.",
         margin + 10,
         y + 22,
         { width: certBoxW - 20, lineGap: 1.5 }
@@ -616,10 +608,10 @@ export async function GET(req: NextRequest) {
         align: "center",
       });
     doc
-      .fillColor("#009A4D")
+      .fillColor("#EA580C")
       .font("Helvetica-Bold")
       .fontSize(7.5)
-      .text("AivraSol Financial & Licensing Authority", sigBoxX, y + 55, {
+      .text("AivraSolPOS Financial & Licensing Authority", sigBoxX, y + 55, {
         width: sigBoxW,
         align: "center",
       });

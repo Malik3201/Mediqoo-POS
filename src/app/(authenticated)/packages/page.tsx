@@ -33,6 +33,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
+
 type PackageRow = {
   id: string;
   project_id: string;
@@ -66,6 +68,7 @@ export default function PackagesPage() {
   }, [rawRows, projects, licenses]);
 
   const loading = loadingRows || loadingProjects || loadingLicenses;
+  const pagination = useClientPagination(rows as PackageRow[], 15, [rows.length]);
 
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState("");
@@ -182,7 +185,7 @@ export default function PackagesPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((r: PackageRow) => (
+              pagination.pageItems.map((r: PackageRow) => (
                 <TableRow key={r.id}>
                   <TableCell className="font-mono text-xs">{r.filename}</TableCell>
                   <TableCell>
@@ -224,6 +227,14 @@ export default function PackagesPage() {
             )}
           </TableBody>
         </Table>
+        <TablePagination
+          totalItems={pagination.totalItems}
+          currentPage={pagination.page}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="packages"
+        />
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>

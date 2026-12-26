@@ -322,9 +322,9 @@ export async function sendAgentPayoutVoucherEmail(params: {
 <body style="margin:0;padding:24px 12px;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0F172A;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
     <tr>
-      <td style="background:#0F172A;border-top:5px solid #009A4D;padding:24px 28px;color:#FFFFFF;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#34D399;">
-          AivraSol Partner Accounts
+      <td style="background:#0C0E12;border-top:5px solid #EA580C;padding:24px 28px;color:#FFFFFF;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#FB923C;">
+          AivraSolPOS Partner Accounts
         </div>
         <div style="font-size:22px;font-weight:800;margin-top:4px;">Commission Payout Voucher</div>
         <div style="font-size:12.5px;color:#CBD5E1;margin-top:4px;">Voucher #: <strong>${escapeHtml(v.voucher_number)}</strong> · Payout: ${escapeHtml(v.payout_code)}</div>
@@ -336,7 +336,7 @@ export async function sendAgentPayoutVoucherEmail(params: {
           Hello <strong>${escapeHtml(v.agent.name)}</strong> (${escapeHtml(v.agent.agent_code)}),<br />
           Your commission payout has been processed. Please find your official PDF voucher attached for your permanent records.
         </p>
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-left:4px solid #009A4D;border-radius:8px;font-size:13.5px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#FFF7ED;border:1px solid #FED7AA;border-left:4px solid #EA580C;border-radius:8px;font-size:13.5px;">
           <tr>
             <td style="padding:10px 14px;border-bottom:1px solid #E2E8F0;color:#64748B;">Amount Paid</td>
             <td style="padding:10px 14px;border-bottom:1px solid #E2E8F0;font-weight:800;color:#059669;text-align:right;">${escapeHtml(fmtPkr(v.amount))}</td>

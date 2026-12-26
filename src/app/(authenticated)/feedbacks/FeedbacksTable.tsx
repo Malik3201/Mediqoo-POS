@@ -19,13 +19,15 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { ExternalLink } from "lucide-react";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 export function FeedbacksTable({ feedbacks }: { feedbacks: any[] }) {
   const [selectedFeedback, setSelectedFeedback] = useState<any | null>(null);
+  const pagination = useClientPagination(feedbacks, 15, [feedbacks.length]);
 
   return (
     <>
-      <div className="rounded-md border">
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
         <Table>
           <TableHeader>
             <TableRow>
@@ -45,7 +47,7 @@ export function FeedbacksTable({ feedbacks }: { feedbacks: any[] }) {
                 </TableCell>
               </TableRow>
             ) : (
-              feedbacks.map((item: any) => (
+              pagination.pageItems.map((item: any) => (
                 <TableRow 
                   key={item._id.toString()} 
                   className="cursor-pointer hover:bg-muted/50"
@@ -92,6 +94,14 @@ export function FeedbacksTable({ feedbacks }: { feedbacks: any[] }) {
             )}
           </TableBody>
         </Table>
+        <TablePagination
+          totalItems={pagination.totalItems}
+          currentPage={pagination.page}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+          itemLabel="feedbacks"
+        />
       </div>
 
       <Dialog open={!!selectedFeedback} onOpenChange={(v) => !v && setSelectedFeedback(null)}>

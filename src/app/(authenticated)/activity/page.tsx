@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TablePagination, useClientPagination } from "@/components/ui/table-pagination";
 
 interface ActivityItem {
   id: string;
@@ -43,6 +44,7 @@ function ActivityPageContent() {
   const [actorFilter, setActorFilter] = useState(initialActor);
   const [entityFilter, setEntityFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const pagination = useClientPagination(logs, 15, [actorFilter, entityFilter, searchQuery, logs.length]);
   const [loading, setLoading] = useState(true);
 
   const loadActivity = useCallback(async () => {
@@ -155,7 +157,7 @@ function ActivityPageContent() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  logs.map((row) => (
+                  pagination.pageItems.map((row) => (
                     <TableRow key={row.id}>
                       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                         {new Date(row.created_at).toLocaleString()}
@@ -187,6 +189,14 @@ function ActivityPageContent() {
               </TableBody>
             </Table>
           </div>
+          <TablePagination
+            totalItems={pagination.totalItems}
+            currentPage={pagination.page}
+            pageSize={pagination.pageSize}
+            onPageChange={pagination.setPage}
+            onPageSizeChange={pagination.setPageSize}
+            itemLabel="activities"
+          />
         </CardContent>
       </Card>
     </div>
