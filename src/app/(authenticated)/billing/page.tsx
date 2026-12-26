@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/tabs";
 import { isBefore, isAfter, addDays, startOfMonth, endOfMonth, differenceInDays, startOfDay, format } from "date-fns";
 import { RenewalVoucherModal } from "@/components/billing/RenewalVoucherModal";
+import { CompanyProfitModule } from "@/components/billing/CompanyProfitModule";
 
 export default function BillingPage() {
   const { data: licenses = [], isLoading: loadingLicenses, refetch: refetchLicenses } = useDataQuery("licenses", { populate: "clients,projects" });
@@ -984,20 +985,25 @@ export default function BillingPage() {
         </div>
       </div>
 
+      {/* ── COMPANY REVENUE, AGENT COMMISSIONS & NET PROFIT MODULE ── */}
+      <CompanyProfitModule refreshKey={payments.length + billingPeriods.length} />
+
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border bg-card p-6 shadow-sm">
           <div className="flex flex-row items-center justify-between pb-2">
-            <h3 className="tracking-tight text-sm font-medium text-muted-foreground">Expected This Month</h3>
+            <h3 className="tracking-tight text-sm font-medium text-muted-foreground">Recurring Due This Month</h3>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="text-2xl font-bold">Rs {kpis.expected.toLocaleString()}</div>
+          <p className="mt-1 text-[11px] text-muted-foreground">Monthly/yearly periods due this month only</p>
         </div>
         <div className="rounded-xl border bg-card p-6 shadow-sm">
           <div className="flex flex-row items-center justify-between pb-2">
-            <h3 className="tracking-tight text-sm font-medium text-muted-foreground">Collected This Month</h3>
+            <h3 className="tracking-tight text-sm font-medium text-muted-foreground">Total Collected This Month</h3>
             <CheckCircle2 className="h-4 w-4 text-green-500" />
           </div>
           <div className="text-2xl font-bold">Rs {kpis.collected.toLocaleString()}</div>
+          <p className="mt-1 text-[11px] text-muted-foreground">Includes recurring, setup, lifetime &amp; advances</p>
         </div>
         <div className="rounded-xl border bg-card p-6 shadow-sm">
           <div className="flex flex-row items-center justify-between pb-2">
@@ -1005,6 +1011,7 @@ export default function BillingPage() {
             <AlertCircle className="h-4 w-4 text-destructive" />
           </div>
           <div className="text-2xl font-bold text-destructive">Rs {kpis.outstanding.toLocaleString()}</div>
+          <p className="mt-1 text-[11px] text-muted-foreground">All unpaid cycles + unpaid setup balances</p>
         </div>
         <div className="rounded-xl border bg-card p-6 shadow-sm">
           <div className="flex flex-row items-center justify-between pb-2">
@@ -1012,6 +1019,7 @@ export default function BillingPage() {
             <CreditCard className="h-4 w-4 text-orange-500" />
           </div>
           <div className="text-2xl font-bold">{kpis.dueSoonCount}</div>
+          <p className="mt-1 text-[11px] text-muted-foreground">Expiring licenses &amp; upcoming cycles</p>
         </div>
       </div>
 
