@@ -1713,7 +1713,7 @@ export default function SalesAgentsAdminPage() {
 
             <div className="space-y-1.5">
               <Label>Default Anime Avatar (if no DP uploaded)</Label>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {ANIME_AVATAR_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}

@@ -4,8 +4,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * AivraSol Builder design system.
- * Premium green & white. Semantic tokens only — never hardcode colors in components.
+ * AivraSolPOS Admin Server design system.
+ * Signature Orange (#EA580C), Obsidian Black (#0D0F12) & Crisp White.
+ * Matches the modern AivraSolPOS brand identity across desktop & mobile.
  */
 
 @theme inline {
@@ -52,86 +53,88 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
 
-  --background: oklch(0.995 0.005 150);
-  --foreground: oklch(0.22 0.03 155);
+  /* Crisp warm-neutral light workspace */
+  --background: #F6F5F3;
+  --foreground: #0F172A;
 
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.03 155);
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
 
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.03 155);
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
 
-  /* AivraSol green */
-  --primary: oklch(0.58 0.16 150);
-  --primary-foreground: oklch(0.99 0.01 150);
+  /* AivraSol Signature Orange */
+  --primary: #EA580C;
+  --primary-foreground: #FFFFFF;
 
-  --secondary: oklch(0.96 0.02 150);
-  --secondary-foreground: oklch(0.28 0.06 155);
+  --secondary: #F1F0EE;
+  --secondary-foreground: #18181B;
 
-  --muted: oklch(0.965 0.012 150);
-  --muted-foreground: oklch(0.5 0.03 155);
+  --muted: #F3F2F0;
+  --muted-foreground: #64748B;
 
-  --accent: oklch(0.94 0.05 150);
-  --accent-foreground: oklch(0.28 0.08 155);
+  --accent: #FFF7ED;
+  --accent-foreground: #C2410C;
 
-  --destructive: oklch(0.6 0.22 27);
-  --destructive-foreground: oklch(0.99 0.01 150);
+  --destructive: #DC2626;
+  --destructive-foreground: #FFFFFF;
 
-  --border: oklch(0.92 0.02 150);
-  --input: oklch(0.92 0.02 150);
-  --ring: oklch(0.58 0.16 150);
+  --border: #E6E3DF;
+  --input: #E2DFDB;
+  --ring: #EA580C;
 
-  --chart-1: oklch(0.58 0.16 150);
-  --chart-2: oklch(0.72 0.13 155);
-  --chart-3: oklch(0.45 0.14 150);
-  --chart-4: oklch(0.82 0.11 145);
-  --chart-5: oklch(0.68 0.15 165);
+  --chart-1: #EA580C;
+  --chart-2: #0F172A;
+  --chart-3: #F97316;
+  --chart-4: #10B981;
+  --chart-5: #64748B;
 
-  --sidebar: oklch(0.985 0.008 150);
-  --sidebar-foreground: oklch(0.28 0.04 155);
-  --sidebar-primary: oklch(0.58 0.16 150);
-  --sidebar-primary-foreground: oklch(0.99 0.01 150);
-  --sidebar-accent: oklch(0.94 0.04 150);
-  --sidebar-accent-foreground: oklch(0.28 0.08 155);
-  --sidebar-border: oklch(0.92 0.02 150);
-  --sidebar-ring: oklch(0.58 0.16 150);
+  /* Obsidian Black Enterprise Server Sidebar */
+  --sidebar: #0C0E12;
+  --sidebar-foreground: #E4E4E7;
+  --sidebar-primary: #EA580C;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #1A1E26;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #EA580C;
 }
 
 .dark {
-  --background: oklch(0.16 0.02 155);
-  --foreground: oklch(0.97 0.01 150);
-  --card: oklch(0.22 0.03 155);
-  --card-foreground: oklch(0.97 0.01 150);
-  --popover: oklch(0.22 0.03 155);
-  --popover-foreground: oklch(0.97 0.01 150);
-  --primary: oklch(0.72 0.16 150);
-  --primary-foreground: oklch(0.15 0.03 155);
-  --secondary: oklch(0.28 0.04 155);
-  --secondary-foreground: oklch(0.97 0.01 150);
-  --muted: oklch(0.28 0.04 155);
-  --muted-foreground: oklch(0.72 0.03 150);
-  --accent: oklch(0.32 0.06 155);
-  --accent-foreground: oklch(0.97 0.01 150);
-  --destructive: oklch(0.7 0.19 22);
-  --destructive-foreground: oklch(0.97 0.01 150);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.72 0.16 150);
-  --chart-1: oklch(0.72 0.16 150);
-  --chart-2: oklch(0.6 0.14 155);
-  --chart-3: oklch(0.82 0.13 145);
-  --chart-4: oklch(0.55 0.16 165);
-  --chart-5: oklch(0.45 0.14 150);
-  --sidebar: oklch(0.22 0.03 155);
-  --sidebar-foreground: oklch(0.97 0.01 150);
-  --sidebar-primary: oklch(0.72 0.16 150);
-  --sidebar-primary-foreground: oklch(0.15 0.03 155);
-  --sidebar-accent: oklch(0.28 0.04 155);
-  --sidebar-accent-foreground: oklch(0.97 0.01 150);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.72 0.16 150);
+  --background: #0C0E12;
+  --foreground: #F8FAFC;
+  --card: #14171D;
+  --card-foreground: #F8FAFC;
+  --popover: #14171D;
+  --popover-foreground: #F8FAFC;
+  --primary: #F97316;
+  --primary-foreground: #FFFFFF;
+  --secondary: #1E222A;
+  --secondary-foreground: #F1F5F9;
+  --muted: #1E222A;
+  --muted-foreground: #94A3B8;
+  --accent: rgba(249, 115, 22, 0.16);
+  --accent-foreground: #FDBA74;
+  --destructive: #EF4444;
+  --destructive-foreground: #FFFFFF;
+  --border: rgba(255, 255, 255, 0.09);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #F97316;
+  --chart-1: #F97316;
+  --chart-2: #E2E8F0;
+  --chart-3: #FB923C;
+  --chart-4: #34D399;
+  --chart-5: #94A3B8;
+  --sidebar: #090B0E;
+  --sidebar-foreground: #E4E4E7;
+  --sidebar-primary: #F97316;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #1A1E26;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ring: #F97316;
 }
 
 @layer base {
@@ -139,11 +142,53 @@
     border-color: var(--color-border);
   }
 
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* ── Admin Server Responsive Polish ───────────────────────────────────────── */
+.admin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.admin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+.admin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(234, 88, 12, 0.55);
+}
+
+.admin-main-shell h1 {
+  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.admin-main-shell .overflow-auto,
+.admin-main-shell .overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-main-shell .recharts-responsive-container {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .admin-main-shell h1 {
+    font-size: 1.35rem;
+    line-height: 1.75rem;
   }
 }
 

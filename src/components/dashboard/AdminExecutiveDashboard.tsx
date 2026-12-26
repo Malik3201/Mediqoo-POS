@@ -167,23 +167,23 @@ export function AdminExecutiveDashboard({
 
   const revenueMix = s
     ? [
-        { name: "Recurring Fixed", value: s.collected_sources.recurring_fixed, color: "#10b981" },
-        { name: "Per-Invoice", value: s.collected_sources.per_invoice, color: "#3b82f6" },
-        { name: "Installation", value: s.collected_sources.installation_setup, color: "#8b5cf6" },
-        { name: "Lifetime Sale", value: s.collected_sources.lifetime_sale, color: "#f97316" },
-        { name: "Advance / Early", value: s.collected_sources.advance_or_other, color: "#eab308" },
+        { name: "Recurring Fixed", value: s.collected_sources.recurring_fixed, color: "#EA580C" },
+        { name: "Per-Invoice", value: s.collected_sources.per_invoice, color: "#0F172A" },
+        { name: "Installation", value: s.collected_sources.installation_setup, color: "#FB923C" },
+        { name: "Lifetime Sale", value: s.collected_sources.lifetime_sale, color: "#10B981" },
+        { name: "Advance / Early", value: s.collected_sources.advance_or_other, color: "#64748B" },
       ].filter((x) => x.value > 0)
     : [];
 
   const customerMix = g
     ? [
-        { label: "Recurring Fixed", count: g.recurring_fixed_count, color: "bg-emerald-500" },
-        { label: "Per-Invoice Usage", count: g.recurring_per_invoice_count, color: "bg-blue-500" },
-        { label: "Lifetime (1-Time)", count: g.one_time_lifetime_count, color: "bg-orange-500" },
-        { label: "Install Only", count: g.one_time_install_only_count, color: "bg-violet-500" },
+        { label: "Recurring Fixed", count: g.recurring_fixed_count, color: "bg-[#EA580C]" },
+        { label: "Per-Invoice Usage", count: g.recurring_per_invoice_count, color: "bg-slate-900" },
+        { label: "Lifetime (1-Time)", count: g.one_time_lifetime_count, color: "bg-orange-400" },
+        { label: "Install Only", count: g.one_time_install_only_count, color: "bg-emerald-500" },
         { label: "Active Trials", count: g.trial_licenses, color: "bg-amber-500" },
         { label: "Unbilled / Free", count: g.unbilled_active_count, color: "bg-slate-400" },
-        { label: "Expired / Inactive", count: g.expired_or_inactive_licenses, color: "bg-rose-400" },
+        { label: "Expired / Inactive", count: g.expired_or_inactive_licenses, color: "bg-rose-500" },
       ]
     : [];
   const totalMix = customerMix.reduce((sum, r) => sum + r.count, 0) || 1;
@@ -197,52 +197,67 @@ export function AdminExecutiveDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Clean Welcome & Period Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Welcome back, {displayName}</h1>
-          <p className="text-sm text-muted-foreground">
-            Simple real-time snapshot of company cash, commissions, customers &amp; growth
-            {data?.period_label ? ` · ${data.period_label}` : ""}.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {!restricted && (
-            <div className="inline-flex items-center rounded-xl border bg-muted/40 p-1">
-              {PERIOD_OPTIONS.map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setPeriod(opt.key)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
-                    period === opt.key
-                      ? "bg-background text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+      {/* Obsidian Black & Orange Executive Hero Header */}
+      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0C0E12] p-5 text-white shadow-[0_12px_32px_-16px_rgba(12,14,18,0.65)] sm:p-6">
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-60 w-60 rounded-full opacity-25 blur-3xl"
+          style={{ background: "radial-gradient(circle, #EA580C 0%, transparent 70%)" }}
+        />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-orange-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#EA580C]" />
+              AivraSolPOS Command Server
             </div>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-8 px-2.5"
-            disabled={loading}
-            onClick={() => void load(period)}
-            title="Refresh live data"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          </Button>
-          <Link href="/billing">
-            <Button size="sm" className="h-8 gap-1.5 text-xs">
-              <CreditCard className="h-3.5 w-3.5" />
-              Billing Details
+            <h1 className="font-display text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+              Welcome back, {displayName}
+            </h1>
+            <p className="text-xs text-zinc-400 sm:text-sm">
+              Real-time overview of company cash, commissions, customers &amp; growth
+              {data?.period_label ? ` · ${data.period_label}` : ""}.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!restricted && (
+              <div className="inline-flex max-w-full overflow-x-auto no-scrollbar items-center rounded-xl border border-white/10 bg-white/[0.06] p-1">
+                {PERIOD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setPeriod(opt.key)}
+                    className={`whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-all ${
+                      period === opt.key
+                        ? "bg-[#EA580C] text-white shadow-sm"
+                        : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 border-white/15 bg-white/[0.06] px-2.5 text-zinc-200 hover:bg-white/15 hover:text-white"
+              disabled={loading}
+              onClick={() => void load(period)}
+              title="Refresh live data"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             </Button>
-          </Link>
+            <Link href="/billing">
+              <Button
+                size="sm"
+                className="h-8 gap-1.5 bg-[#EA580C] text-xs font-semibold text-white hover:bg-[#C2410C]"
+              >
+                <CreditCard className="h-3.5 w-3.5" />
+                Billing Details
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -259,14 +274,18 @@ export function AdminExecutiveDashboard({
       {!restricted && s && g && (
         <>
           {/* ROW 1: 4 Crystal-Clear Money Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl bg-slate-900 p-5 text-white shadow-sm">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-300">
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-white/10 bg-[#0C0E12] p-5 text-white shadow-sm">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-400">
                 <span>Net Retained (Company)</span>
-                <Wallet className="h-4 w-4 text-emerald-400" />
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#EA580C]/20 text-[#FB923C]">
+                  <Wallet className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 text-3xl font-bold tracking-tight">{fmt(s.net_cash_retained)}</div>
-              <div className="mt-1.5 text-[11.5px] text-slate-300">
+              <div className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+                {fmt(s.net_cash_retained)}
+              </div>
+              <div className="mt-1.5 text-[11.5px] text-zinc-400">
                 After agent payouts
                 {s.estimated_ai_cost_pkr > 0
                   ? ` · Est. Profit ${fmt(s.estimated_net_profit)}`
@@ -274,42 +293,48 @@ export function AdminExecutiveDashboard({
               </div>
             </div>
 
-            <div className="rounded-2xl border bg-emerald-50/60 p-5 shadow-sm dark:bg-emerald-950/25">
-              <div className="flex items-center justify-between text-xs font-medium text-emerald-800 dark:text-emerald-300">
+            <div className="rounded-2xl border border-border/90 border-t-[3px] border-t-emerald-500 bg-card p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                 <span>Gross Collected</span>
-                <ArrowUpRight className="h-4 w-4" />
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40">
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 text-3xl font-bold tracking-tight text-emerald-950 dark:text-emerald-100">
+              <div className="mt-2 font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 {fmt(s.gross_collected)}
               </div>
-              <div className="mt-1.5 text-[11.5px] text-emerald-800/80 dark:text-emerald-300/80">
+              <div className="mt-1.5 text-[11.5px] text-muted-foreground">
                 {s.collected_count} payment(s) · Bank {fmtShortK(s.channels.bank)} · Cash {fmtShortK(s.channels.cash)}
               </div>
             </div>
 
-            <div className="rounded-2xl border bg-amber-50/60 p-5 shadow-sm dark:bg-amber-950/25">
-              <div className="flex items-center justify-between text-xs font-medium text-amber-900 dark:text-amber-300">
+            <div className="rounded-2xl border border-border/90 border-t-[3px] border-t-[#EA580C] bg-card p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                 <span>Agent Commissions</span>
-                <Users className="h-4 w-4" />
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-orange-50 text-[#EA580C] dark:bg-orange-950/40">
+                  <Users className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 text-3xl font-bold tracking-tight text-amber-950 dark:text-amber-100">
+              <div className="mt-2 font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 −{fmt(s.commissions_paid_in_period)}
               </div>
-              <div className="mt-1.5 text-[11.5px] text-amber-900/80 dark:text-amber-300/80">
-                Paid in period · Pending: <strong>{fmt(s.commissions_pending_all)}</strong>
+              <div className="mt-1.5 text-[11.5px] text-muted-foreground">
+                Paid in period · Pending: <strong className="text-foreground">{fmt(s.commissions_pending_all)}</strong>
               </div>
             </div>
 
-            <div className="rounded-2xl border bg-rose-50/55 p-5 shadow-sm dark:bg-rose-950/25">
-              <div className="flex items-center justify-between text-xs font-medium text-rose-800 dark:text-rose-300">
+            <div className="rounded-2xl border border-border/90 border-t-[3px] border-t-rose-500 bg-card p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
                 <span>Expected &amp; Pending</span>
-                <AlertCircle className="h-4 w-4" />
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-950/40">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <div className="mt-2 text-3xl font-bold tracking-tight text-rose-700 dark:text-rose-200">
+              <div className="mt-2 font-display text-2xl font-extrabold tracking-tight text-rose-600 dark:text-rose-400 sm:text-3xl">
                 {fmt(s.outstanding_total)}
               </div>
-              <div className="mt-1.5 text-[11.5px] text-rose-800/80 dark:text-rose-300/80">
-                Period due: <strong>{fmt(s.expected_this_period)}</strong> · Overdue: {fmtShortK(s.past_overdue_arrears)}
+              <div className="mt-1.5 text-[11.5px] text-muted-foreground">
+                Period due: <strong className="text-foreground">{fmt(s.expected_this_period)}</strong> · Overdue: {fmtShortK(s.past_overdue_arrears)}
               </div>
             </div>
           </div>
@@ -437,14 +462,14 @@ export function AdminExecutiveDashboard({
                       <Tooltip formatter={(val: any) => fmt(Number(val) || 0)} />
                       <Legend wrapperStyle={{ fontSize: 11.5 }} />
                       <Bar dataKey="collected" name="Collected" fill="#10b981" radius={[5, 5, 0, 0]} />
-                      <Bar dataKey="commissions_paid" name="Agent Payouts" fill="#f59e0b" radius={[5, 5, 0, 0]} />
+                      <Bar dataKey="commissions_paid" name="Agent Payouts" fill="#EA580C" radius={[5, 5, 0, 0]} />
                       <Line
                         type="monotone"
                         dataKey="net_retained"
                         name="Net Retained"
-                        stroke="#0f172a"
+                        stroke="#0C0E12"
                         strokeWidth={2.5}
-                        dot={{ r: 3 }}
+                        dot={{ r: 3, fill: "#0C0E12" }}
                       />
                     </ComposedChart>
                   </ResponsiveContainer>
@@ -481,13 +506,13 @@ export function AdminExecutiveDashboard({
                         type="monotone"
                         dataKey="cumulative_customers"
                         name="Total Customers"
-                        fill="#6366f1"
-                        fillOpacity={0.18}
-                        stroke="#4f46e5"
+                        fill="#0C0E12"
+                        fillOpacity={0.08}
+                        stroke="#0C0E12"
                         strokeWidth={2.4}
                       />
-                      <Bar yAxisId="right" dataKey="new_customers" name="New Joined" fill="#f97316" radius={[5, 5, 0, 0]} />
-                      <Bar yAxisId="right" dataKey="new_recurring" name="New Recurring" fill="#06b6d4" radius={[5, 5, 0, 0]} />
+                      <Bar yAxisId="right" dataKey="new_customers" name="New Joined" fill="#EA580C" radius={[5, 5, 0, 0]} />
+                      <Bar yAxisId="right" dataKey="new_recurring" name="New Recurring" fill="#FB923C" radius={[5, 5, 0, 0]} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>
@@ -637,22 +662,22 @@ export function AdminExecutiveDashboard({
         ))}
       </div>
 
-      <Card className="rounded-2xl border-emerald-500/30 bg-emerald-500/5">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 py-4">
+      <Card className="overflow-hidden rounded-2xl border border-white/10 bg-[#0C0E12] text-white shadow-md">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 py-4 sm:py-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EA580C]/20 text-[#FB923C]">
               <MapPin className="h-5 w-5" />
             </div>
             <div>
-              <CardTitle className="text-base">POS Live Map &amp; City Footprint</CardTitle>
-              <p className="text-xs text-muted-foreground">
+              <CardTitle className="text-base text-white">POS Live Map &amp; City Footprint</CardTitle>
+              <p className="text-xs text-zinc-400">
                 Live pharmacies across Pakistan with city-wise counts and terminal status.
               </p>
             </div>
           </div>
           <Link
             href="/pos-map"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#C2410C]"
           >
             Open Live Map
             <ArrowRight className="h-3.5 w-3.5" />

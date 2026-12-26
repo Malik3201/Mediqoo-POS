@@ -1043,7 +1043,7 @@ function ReleaseDetailDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-4 gap-2 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           <StatBox label="Checked" value={stats.checked} />
           <StatBox label="Downloaded" value={stats.downloaded} />
           <StatBox label="Installed" value={stats.installed} highlight />

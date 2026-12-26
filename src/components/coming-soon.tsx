@@ -12,19 +12,21 @@ export function ComingSoon({
 }) {
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <Badge variant="outline">{milestone}</Badge>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <Badge className="border-orange-200 bg-orange-50 text-[#C2410C] hover:bg-orange-50">
+          {milestone}
+        </Badge>
       </div>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Planned</CardTitle>
+          <CardTitle className="text-base">Module Roadmap</CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
           <p>{description}</p>
           <p className="mt-2">
-            This section is scheduled for {milestone}. The Milestone 1 foundation (auth, database,
-            audit log, admin shell) is in place and ready to host it.
+            This module is planned for {milestone} on the AivraSolPOS Admin Server. Core
+            authentication, database, telemetry, and licensing services are already live.
           </p>
         </CardContent>
       </Card>

@@ -264,12 +264,12 @@ export function CompanyProfitModule({
     : [];
 
   return (
-    <div className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm">
+    <div className="space-y-4 rounded-2xl border border-border/90 bg-card p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5">
       {/* Header & Period Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
-            <TrendingUp className="h-5 w-5 text-emerald-600" />
+          <h2 className="flex items-center gap-2 text-base font-bold tracking-tight sm:text-lg">
+            <TrendingUp className="h-5 w-5 text-[#EA580C]" />
             {isDetailsOnly
               ? "Billing, Customers & Commission Ledgers"
               : "Company Revenue, Commissions & Net Profit"}
@@ -706,8 +706,8 @@ export function CompanyProfitModule({
                   />
                 </div>
               </div>
-              <div className="max-h-80 overflow-y-auto rounded-xl border">
-                <table className="w-full text-xs">
+              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+                <table className="w-full min-w-[680px] text-xs">
                   <thead className="sticky top-0 bg-muted/90 backdrop-blur">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Pharmacy / Client</th>
@@ -762,8 +762,8 @@ export function CompanyProfitModule({
 
             {/* TAB 2: COLLECTED DETAILS */}
             <TabsContent value="collected">
-              <div className="max-h-80 overflow-y-auto rounded-xl border">
-                <table className="w-full text-xs">
+              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+                <table className="w-full min-w-[680px] text-xs">
                   <thead className="sticky top-0 bg-muted/90 backdrop-blur">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Date</th>
@@ -805,8 +805,8 @@ export function CompanyProfitModule({
 
             {/* TAB 3: EXPECTED & WHO OWES */}
             <TabsContent value="expected">
-              <div className="max-h-80 overflow-y-auto rounded-xl border">
-                <table className="w-full text-xs">
+              <div className="max-h-80 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+                <table className="w-full min-w-[680px] text-xs">
                   <thead className="sticky top-0 bg-muted/90 backdrop-blur">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Pharmacy / Client</th>
@@ -849,8 +849,8 @@ export function CompanyProfitModule({
 
             {/* TAB 4: AGENT COMMISSIONS IMPACT */}
             <TabsContent value="agents" className="space-y-3">
-              <div className="max-h-72 overflow-y-auto rounded-xl border">
-                <table className="w-full text-xs">
+              <div className="max-h-72 overflow-x-auto overflow-y-auto rounded-xl border [-webkit-overflow-scrolling:touch]">
+                <table className="w-full min-w-[640px] text-xs">
                   <thead className="sticky top-0 bg-muted/90 backdrop-blur">
                     <tr className="border-b text-left text-muted-foreground">
                       <th className="py-2 px-3">Sales Agent</th>

@@ -475,7 +475,23 @@ export default function SalesAgentPanelPage() {
   return (
     <div className="mx-auto min-h-screen max-w-lg bg-slate-50 dark:bg-zinc-950 pb-24 sm:border-x sm:border-border/60 sm:shadow-sm">
       {/* Top Mobile App Header */}
-      <header className="sticky top-0 z-30 bg-gradient-to-br from-[#D85A30] via-[#C94B22] to-[#A83816] text-white px-4 pt-4 pb-4 shadow-md">
+      <header className="sticky top-0 z-30 border-t-[3px] border-t-[#EA580C] bg-gradient-to-br from-[#0C0E12] via-[#15181F] to-[#23150E] text-white px-4 pt-3.5 pb-4 shadow-md">
+        <div className="mb-2.5 flex items-center justify-between">
+          <div className="inline-flex items-center rounded-lg bg-white px-2.5 py-1 shadow-xs">
+            <img
+              src="/aivrasol-wordmark-orange.png"
+              alt="AivraSol"
+              className="h-[14px] w-auto object-contain"
+            />
+            <span className="mx-1.5 h-3 w-[1.5px] rounded-full bg-stone-300" />
+            <span className="font-display text-[12px] font-extrabold leading-none text-[#EA580C]">
+              POS
+            </span>
+          </div>
+          <span className="rounded-full border border-orange-500/35 bg-orange-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-orange-300">
+            Agent Portal
+          </span>
+        </div>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <button

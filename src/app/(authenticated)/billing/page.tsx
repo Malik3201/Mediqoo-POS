@@ -1636,7 +1636,7 @@ export default function BillingPage() {
       </div>
 
       <Dialog open={!!paymentTarget} onOpenChange={(v) => !v && setPaymentTarget(null)}>
-        <DialogContent className="max-w-[850px] max-h-[85vh] flex flex-col p-0 overflow-hidden">
+        <DialogContent className="w-[calc(100vw-1rem)] max-w-[850px] max-h-[90svh] flex flex-col p-0 overflow-hidden">
           <DialogHeader className="px-6 py-4 border-b bg-muted/10 shrink-0">
             <DialogTitle className="text-lg font-semibold flex items-center justify-between">
               <span>Manage License — {paymentTarget?.license.clients?.name}</span>
@@ -1826,7 +1826,7 @@ export default function BillingPage() {
                       <div className="space-y-3">
                         <div className="grid gap-1.5">
                           <Label className="text-xs text-muted-foreground">Quick Extend</Label>
-                          <div className="grid grid-cols-4 gap-2">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                             {[
                               { label: "+1 Month", months: 1 },
                               { label: "+3 Months", months: 3 },

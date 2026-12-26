@@ -8,8 +8,8 @@ import { getServerSession } from "next-auth";
 import { AdminExecutiveDashboard } from "@/components/dashboard/AdminExecutiveDashboard";
 
 export const metadata = {
-  title: "Dashboard · AivraSol Builder",
-  description: "AivraSol Builder executive revenue, growth, and pharmacy dashboard.",
+  title: "Dashboard · AivraSolPOS Admin Server",
+  description: "AivraSolPOS executive revenue, growth, and pharmacy server dashboard.",
 };
 
 export default async function DashboardPage() {

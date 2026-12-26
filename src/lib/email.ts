@@ -1280,12 +1280,24 @@ export async function sendAdminExpiry2DayAlert(params: {
 <body style="margin:0;padding:24px 12px;background-color:#F4F7F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1E293B;">
   <div style="max-width:640px;margin:0 auto;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 12px 30px rgba(15,23,42,0.08);">
     <!-- Brand Top Bar -->
-    <div style="background:#FFFFFF;padding:16px 26px;border-bottom:1px solid #F1F5F9;text-align:center;">
-      <img src="${LOGO_URL}" alt="AivraSol POS" style="max-height:44px;display:inline-block;" />
+    <div style="background:#FFFFFF;padding:18px 26px;border-bottom:1px solid #F1F5F9;text-align:center;">
+      <table style="margin:0 auto;border-collapse:collapse;">
+        <tr>
+          <td style="vertical-align:middle;">
+            <img src="https://mediqoo.vercel.app/aivrasol-wordmark-orange.png" alt="AivraSol" style="height:24px;display:block;" />
+          </td>
+          <td style="vertical-align:middle;padding:0 10px;">
+            <span style="display:inline-block;width:1.5px;height:20px;background:#D6D3D1;"></span>
+          </td>
+          <td style="vertical-align:middle;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:21px;font-weight:800;letter-spacing:-0.03em;color:#EA580C;line-height:1;">
+            POS
+          </td>
+        </tr>
+      </table>
     </div>
 
     <!-- Urgency Header Banner -->
-    <div style="background:#0F172A;border-top:5px solid ${accentColor};padding:22px 26px;">
+    <div style="background:#0C0E12;border-top:5px solid ${accentColor};padding:22px 26px;">
       <table style="width:100%;border-collapse:collapse;">
         <tr>
           <td style="vertical-align:top;">

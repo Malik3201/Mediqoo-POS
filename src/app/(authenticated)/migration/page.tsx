@@ -477,7 +477,7 @@ export default function DataMigrationPage() {
 
       {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid grid-cols-4 w-full md:w-[600px] mb-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4 md:w-[600px] mb-4">
           <TabsTrigger value="new">New Migration</TabsTrigger>
           <TabsTrigger value="history">
             History ({jobs.length})

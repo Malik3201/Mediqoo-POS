@@ -96,14 +96,25 @@ export function RenewalCopyClient({
     <div className="min-h-screen bg-[#F4F7F6] px-4 py-10 text-slate-900">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
         {/* Top Accent Header */}
-        <div className="border-t-4 border-[#009A4D] bg-slate-900 px-6 py-6 text-white sm:px-8">
+        <div className="border-t-4 border-[#EA580C] bg-[#0C0E12] px-6 py-6 text-white sm:px-8">
+          <div className="mb-3 inline-flex items-center rounded-xl bg-white px-3 py-1.5 shadow-sm">
+            <img
+              src="/aivrasol-wordmark-orange.png"
+              alt="AivraSol"
+              className="h-[16px] w-auto object-contain"
+            />
+            <span className="mx-1.5 h-3 w-[1.5px] rounded-full bg-stone-300" />
+            <span className="font-display text-[13px] font-extrabold leading-none text-[#EA580C]">
+              POS
+            </span>
+          </div>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-300">
-                AivraSol POS · Renewal Reminder
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-orange-300">
+                Admin Billing · Renewal Reminder
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight">{pharmacyName}</h1>
-              {ownerLabel && <p className="mt-0.5 text-sm text-slate-300">{ownerLabel}</p>}
+              {ownerLabel && <p className="mt-0.5 text-sm text-zinc-300">{ownerLabel}</p>}
             </div>
             <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${badgeClass}`}>
               {badgeText}
