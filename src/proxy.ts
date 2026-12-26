@@ -133,6 +133,8 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/api/internal/storefront") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/api/updates") ||
+    pathname.startsWith("/api/cron") ||   // cron routes verify Bearer CRON_SECRET internally
+    pathname.startsWith("/renewal-copy") || // signed HMAC token 1-click clipboard copy page
     pathname.startsWith("/api/portal") || // portal APIs handled above or are public
     pathname.startsWith("/portal") ||     // portal pages handled above
     pathname.startsWith("/download") ||

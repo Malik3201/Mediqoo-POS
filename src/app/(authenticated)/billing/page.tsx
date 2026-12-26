@@ -53,7 +53,32 @@ export default function BillingPage() {
   const [busyPaymentVoucherId, setBusyPaymentVoucherId] = useState<string | null>(null);
   const [busyEmailId, setBusyEmailId] = useState<string | null>(null);
   const [copiedAlertKey, setCopiedAlertKey] = useState<string | null>(null);
+  const [busyAlertEmailId, setBusyAlertEmailId] = useState<string | null>(null);
   const [reconcilingUsage, setReconcilingUsage] = useState(false);
+
+  const handleSendAdminExpiryAlert = useCallback(async (item: any) => {
+    const licId = item?.license?.id;
+    if (!licId) return;
+    setBusyAlertEmailId(licId);
+    try {
+      const res = await fetch("/api/admin/billing/send-expiry-alert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ license_id: licId, is_test: true }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Failed to send expiry alert email");
+      }
+      toast.success(
+        `2-day expiry alert email sent${json.recipient ? ` to ${json.recipient}` : ""}`
+      );
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to send alert email");
+    } finally {
+      setBusyAlertEmailId(null);
+    }
+  }, []);
 
   const handleReconcilePerInvoiceUsage = useCallback(async () => {
     setReconcilingUsage(true);
@@ -1044,6 +1069,24 @@ export default function BillingPage() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {renderCopyReminderButton(`exp-${item.license.id}`, item)}
+                {!isExpired && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyAlertEmailId === item.license.id}
+                    onClick={() => handleSendAdminExpiryAlert(item)}
+                    title="Send this 2-day expiry alert email template to admin now"
+                    className="h-8 px-2.5 text-xs bg-white hover:bg-neutral-50 border-amber-300 text-amber-900 shrink-0"
+                  >
+                    {busyAlertEmailId === item.license.id ? (
+                      <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                    ) : (
+                      <Mail className="h-3.5 w-3.5 mr-1" />
+                    )}
+                    Email Alert
+                  </Button>
+                )}
                 <Button 
                   size="sm" 
                   onClick={() => openPayment(item, "extend_only")} 

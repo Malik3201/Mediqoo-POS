@@ -1191,5 +1191,278 @@ export async function sendCriticalDiagnosticsAlertEmail(params: {
   }
 }
 
+/**
+ * Send rich 2-day License Expiry Alert email to Super Admin with complete pharmacy/billing details,
+ * ready-to-send renewal message, 1-click "Copy Renewal Message" link (auto-copies to clipboard),
+ * direct WhatsApp button, and Manage/Renew button.
+ */
+export async function sendAdminExpiry2DayAlert(params: {
+  snapshot: import("@/lib/renewal-alert-data").RenewalAlertSnapshot;
+  to?: string;
+  isTest?: boolean;
+}): Promise<{ sent: boolean; recipient?: string; error?: string }> {
+  const { snapshot, isTest } = params;
+  const recipient = String(
+    params.to || process.env.RENEWAL_ADMIN_EMAIL || ADMIN_EMAIL
+  ).trim();
+  if (!recipient || !recipient.includes("@")) {
+    return { sent: false, error: "Invalid admin recipient email" };
+  }
+
+  const days = snapshot.daysUntilExpiry;
+  const isExpiredOrToday = days !== null && days <= 0;
+  const accentColor = isExpiredOrToday ? "#DC2626" : "#D97706";
+  const badgeBg = isExpiredOrToday ? "#DC2626" : "#F59E0B";
+  const badgeTextColor = isExpiredOrToday ? "#FFFFFF" : "#111827";
+  const badgeLabel =
+    days === null
+      ? "ACTIVE"
+      : days < 0
+      ? `EXPIRED ${Math.abs(days)}D AGO`
+      : days === 0
+      ? "EXPIRES TODAY"
+      : days === 1
+      ? "1 DAY LEFT"
+      : `${days} DAYS LEFT`;
+
+  const daysLine =
+    days === null
+      ? `Expires on ${snapshot.expiryFormatted}`
+      : days < 0
+      ? `Expired ${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} ago (${snapshot.expiryFormatted})`
+      : days === 0
+      ? `Expires today (${snapshot.expiryFormatted})`
+      : days === 1
+      ? `Expires tomorrow (${snapshot.expiryFormatted})`
+      : `Expires in ${days} days (${snapshot.expiryFormatted})`;
+
+  const subjectPrefix = isTest ? "[TEST] " : "";
+  const subject = `${subjectPrefix}⏳ Expiry Alert (${badgeLabel}): ${snapshot.pharmacyName} — Due ${snapshot.expiryFormatted}`;
+
+  const ownerName =
+    snapshot.contactName &&
+    snapshot.contactName.toLowerCase() !== snapshot.pharmacyName.toLowerCase()
+      ? `${snapshot.contactName} (${snapshot.clientName})`
+      : snapshot.clientName || snapshot.contactName || "—";
+
+  const phoneHtml = snapshot.contactPhone
+    ? `<a href="tel:${escapeEmailHtml(snapshot.contactPhone.replace(/\s+/g, ""))}" style="color:#0F172A;text-decoration:none;font-family:Consolas,Monaco,monospace;font-weight:600;">${escapeEmailHtml(snapshot.contactPhone)}</a>`
+    : `<span style="color:#94A3B8;">Not saved</span>`;
+
+  const emailHtml = snapshot.contactEmail
+    ? `<a href="mailto:${escapeEmailHtml(snapshot.contactEmail)}" style="color:#0284C7;text-decoration:none;">${escapeEmailHtml(snapshot.contactEmail)}</a>`
+    : `<span style="color:#94A3B8;">Not saved</span>`;
+
+  const balanceDetail =
+    snapshot.billingModel === "per_invoice" && snapshot.unpaidInvoiceCount > 0
+      ? `${escapeEmailHtml(snapshot.currency)} ${formatEmailPkr(snapshot.amountDue)} <span style="color:#64748B;font-size:12px;">(${snapshot.unpaidInvoiceCount.toLocaleString()} invoices)</span>`
+      : snapshot.amountDue > 0
+      ? `${escapeEmailHtml(snapshot.currency)} ${formatEmailPkr(snapshot.amountDue)} <span style="color:#64748B;font-size:12px;">(${snapshot.unpaidPeriodCount > 0 ? `${snapshot.unpaidPeriodCount} pending cycle${snapshot.unpaidPeriodCount === 1 ? "" : "s"}` : "outstanding"})</span>`
+      : `<span style="color:#15803D;font-weight:600;">${escapeEmailHtml(snapshot.currency)} 0 pending</span>`;
+
+  const messageEscaped = escapeEmailHtml(snapshot.reminderMessage);
+  const payableDisplay = `${escapeEmailHtml(snapshot.currency)} ${formatEmailPkr(snapshot.payableAmount)}`;
+
+  const whatsappBtnCell = snapshot.whatsappUrl
+    ? `<td style="padding:4px;">
+         <a href="${escapeEmailHtml(snapshot.whatsappUrl)}" target="_blank" style="display:inline-block;background:#128C7E;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13.5px;padding:12px 20px;border-radius:9px;white-space:nowrap;">
+           Send on WhatsApp
+         </a>
+       </td>`
+    : "";
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F4F7F6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1E293B;">
+  <div style="max-width:640px;margin:0 auto;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 12px 30px rgba(15,23,42,0.08);">
+    <!-- Brand Top Bar -->
+    <div style="background:#FFFFFF;padding:16px 26px;border-bottom:1px solid #F1F5F9;text-align:center;">
+      <img src="${LOGO_URL}" alt="AivraSol POS" style="max-height:44px;display:inline-block;" />
+    </div>
+
+    <!-- Urgency Header Banner -->
+    <div style="background:#0F172A;border-top:5px solid ${accentColor};padding:22px 26px;">
+      <table style="width:100%;border-collapse:collapse;">
+        <tr>
+          <td style="vertical-align:top;">
+            <div style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#FCD34D;">
+              ${isTest ? "TEST EMAIL · " : ""}AivraSol Billing · 2-Day Expiry Alert
+            </div>
+            <div style="font-size:22px;font-weight:800;color:#FFFFFF;margin-top:5px;line-height:1.25;">
+              ${escapeEmailHtml(snapshot.pharmacyName)}
+            </div>
+            <div style="font-size:13px;color:#CBD5E1;margin-top:4px;">
+              ${escapeEmailHtml(daysLine)} · PKT
+            </div>
+          </td>
+          <td style="text-align:right;vertical-align:top;padding-left:12px;">
+            <span style="display:inline-block;background:${badgeBg};color:${badgeTextColor};font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;padding:6px 12px;border-radius:999px;white-space:nowrap;">
+              ${escapeEmailHtml(badgeLabel)}
+            </span>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Body -->
+    <div style="padding:24px 26px;">
+      <!-- Highlight KPI Strip -->
+      <table style="width:100%;border-collapse:collapse;margin-bottom:20px;">
+        <tr>
+          <td style="width:34%;padding:12px 14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px 0 0 10px;vertical-align:top;">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#92400E;">Payable / Plan Fee</div>
+            <div style="font-size:18px;font-weight:800;color:#0F172A;margin-top:3px;">${payableDisplay}</div>
+          </td>
+          <td style="width:33%;padding:12px 14px;background:#F8FAFC;border-top:1px solid #E2E8F0;border-bottom:1px solid #E2E8F0;vertical-align:top;">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748B;">Expiry Date</div>
+            <div style="font-size:15px;font-weight:800;color:#0F172A;margin-top:4px;">${escapeEmailHtml(snapshot.expiryFormatted)}</div>
+          </td>
+          <td style="width:33%;padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:0 10px 10px 0;vertical-align:top;">
+            <div style="font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748B;">Billing Model</div>
+            <div style="font-size:14px;font-weight:700;color:#0F172A;margin-top:4px;">${escapeEmailHtml(snapshot.billingModelLabel)}</div>
+          </td>
+        </tr>
+      </table>
+
+      <!-- Complete License & Pharmacy Details -->
+      <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#475569;margin-bottom:8px;">
+        License &amp; Client Details
+      </div>
+      <table style="width:100%;border-collapse:collapse;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;font-size:13px;margin-bottom:22px;">
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;width:36%;"><strong>Pharmacy / Store</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#0F172A;font-weight:700;">${escapeEmailHtml(snapshot.pharmacyName)}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>Owner / Client</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#0F172A;">${escapeEmailHtml(ownerName)}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>Phone / WhatsApp</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;">${phoneHtml}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>Client Email</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;">${emailHtml}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>License Key</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;font-family:Consolas,Monaco,monospace;font-size:12.5px;color:#0F172A;word-break:break-all;">${escapeEmailHtml(snapshot.licenseKey)}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>Plan Rate &amp; Seats</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#0F172A;">${escapeEmailHtml(snapshot.rateDisplay)} · ${snapshot.seats} seat${snapshot.seats === 1 ? "" : "s"}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>Pending Balance</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#0F172A;">${balanceDetail}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#64748B;"><strong>Grace Period</strong></td>
+          <td style="padding:10px 14px;border-bottom:1px solid #F1F5F9;color:#0F172A;">${snapshot.graceDays} day${snapshot.graceDays === 1 ? "" : "s"} after expiry</td>
+        </tr>
+        ${
+          snapshot.address
+            ? `<tr>
+                 <td style="padding:10px 14px;color:#64748B;"><strong>Address</strong></td>
+                 <td style="padding:10px 14px;color:#0F172A;">${escapeEmailHtml(snapshot.address)}</td>
+               </tr>`
+            : `<tr>
+                 <td style="padding:10px 14px;color:#64748B;"><strong>Status</strong></td>
+                 <td style="padding:10px 14px;color:#0F172A;text-transform:capitalize;">${escapeEmailHtml(snapshot.licenseStatus)}</td>
+               </tr>`
+        }
+      </table>
+
+      <!-- Ready-to-Send Renewal Message Box -->
+      <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#009A4D;margin-bottom:8px;">
+        Ready-to-Send Client Renewal Message
+      </div>
+      <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-left:4px solid #009A4D;border-radius:10px;padding:16px 18px;margin-bottom:18px;">
+        <pre style="margin:0;white-space:pre-wrap;word-wrap:break-word;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;line-height:1.6;color:#1E293B;">${messageEscaped}</pre>
+      </div>
+
+      <!-- Primary Action Buttons -->
+      <table style="width:100%;border-collapse:collapse;margin:18px 0 8px;">
+        <tr>
+          <td style="text-align:center;">
+            <table style="margin:0 auto;border-collapse:collapse;">
+              <tr>
+                <td style="padding:4px;">
+                  <a href="${escapeEmailHtml(snapshot.copyUrl)}" target="_blank" style="display:inline-block;background:#009A4D;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13.5px;padding:12px 22px;border-radius:9px;white-space:nowrap;">
+                    &#128203; Copy Renewal Message
+                  </a>
+                </td>
+                ${whatsappBtnCell}
+                <td style="padding:4px;">
+                  <a href="${escapeEmailHtml(snapshot.manageUrl)}" target="_blank" style="display:inline-block;background:#0F172A;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13.5px;padding:12px 20px;border-radius:9px;white-space:nowrap;">
+                    Manage / Renew
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+
+      <p style="margin:10px 0 0;text-align:center;font-size:11.5px;color:#64748B;line-height:1.5;">
+        <strong>Copy Renewal Message</strong> opens a 1-second secure page that automatically copies the full message to your clipboard
+        (Gmail &amp; Outlook block direct JavaScript clipboard buttons inside emails for security).
+      </p>
+    </div>
+
+    <!-- Footer -->
+    <div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:16px 26px;text-align:center;font-size:11.5px;color:#64748B;">
+      <div>Sent automatically <strong>exactly 2 days before expiry</strong> · AivraSol POS Admin Billing</div>
+      <div style="margin-top:4px;">&copy; ${new Date().getFullYear()} AivraSol Technologies. All rights reserved.</div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const plainText = [
+    `EXPIRY ALERT (${badgeLabel}): ${snapshot.pharmacyName}`,
+    `Owner / Client: ${ownerName}`,
+    `Phone: ${snapshot.contactPhone || "Not saved"}`,
+    `Email: ${snapshot.contactEmail || "Not saved"}`,
+    `License Key: ${snapshot.licenseKey}`,
+    `Expiry Date: ${snapshot.expiryFormatted} (${daysLine})`,
+    `Billing Model: ${snapshot.billingModelLabel} (${snapshot.rateDisplay})`,
+    `Payable / Fee: ${snapshot.currency} ${snapshot.payableAmount.toLocaleString()}`,
+    "",
+    "--- READY-TO-SEND RENEWAL MESSAGE ---",
+    snapshot.reminderMessage,
+    "",
+    `1-Click Copy Message: ${snapshot.copyUrl}`,
+    snapshot.whatsappUrl ? `Send on WhatsApp: ${snapshot.whatsappUrl}` : "",
+    `Manage / Renew: ${snapshot.manageUrl}`,
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+
+  try {
+    const transporter = getTransporter();
+    await transporter.sendMail({
+      from: {
+        name: "AivraSol Billing Alerts",
+        address: FROM_EMAIL,
+      },
+      to: recipient,
+      subject,
+      text: plainText,
+      html,
+    });
+    return { sent: true, recipient };
+  } catch (err: any) {
+    const errMsg = String(err?.message || err || "SMTP send failed").slice(0, 240);
+    console.error("[email/expiry-2day-alert] Failed to send:", errMsg);
+    return { sent: false, recipient, error: errMsg };
+  }
+}
+
 
 
