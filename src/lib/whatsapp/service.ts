@@ -547,9 +547,18 @@ export async function saveWhatsAppSettings(params: {
       integration.alerts_enabled_at = new Date();
     }
     prefsChanged = true;
-  } else if (isNew && integration.encrypted_api_token && integration.primary_recipient) {
+  } else if (
+    !integration.enabled &&
+    !integration.alerts_enabled_at &&
+    integration.encrypted_api_token &&
+    integration.primary_recipient
+  ) {
+    // Auto-enable on first-ever complete setup (credentials + recipient) even when
+    // credentials were saved in step 1 and the recipient was added in step 2.
+    // Never overrides an explicit user pause (`enabled: false` after `alerts_enabled_at` is set).
     integration.enabled = true;
     integration.alerts_enabled_at = new Date();
+    prefsChanged = true;
   }
 
   await integration.save();
