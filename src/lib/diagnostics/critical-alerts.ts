@@ -6,6 +6,7 @@ import License from "@/models/License";
 import { getDiagnosticsAlertSettings } from "@/lib/diagnostics/alert-settings";
 import { analyzeDiagnosticIncident } from "@/lib/diagnostics/ai-advisor";
 import { sendCriticalDiagnosticsAlertEmail } from "@/lib/email";
+import { publishPendingPullSignalsToR2 } from "@/lib/diagnostics/pull-signal";
 
 export interface TriggerCriticalAlertParams {
   incidentId: string;
@@ -109,6 +110,7 @@ export async function processCriticalIncidentAlert(
         expires_at: new Date(now + 14 * 24 * 3600 * 1000),
       });
       logPullQueued = true;
+      await publishPendingPullSignalsToR2();
     }
   } catch {
     // non-fatal

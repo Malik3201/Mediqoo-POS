@@ -14,9 +14,9 @@ export interface StorageConfig {
 
   /** Minimum independently verified recent backups retained per pharmacy (default: 5, minimum: 2). */
   backup_min_verified_retained: number;
-  /** Number of daily end-of-day verified recovery points retained per pharmacy (default: 7). */
+  /** Number of daily end-of-day verified recovery points retained per pharmacy (default: 2). */
   backup_daily_retained: number;
-  /** Number of weekly verified recovery points retained per pharmacy (default: 4). */
+  /** Number of weekly verified recovery points retained per pharmacy (default: 1). */
   backup_weekly_retained: number;
   /** Percentage drop in size or critical record counts that triggers anomaly quarantine (default: 50%). */
   backup_shrink_drop_threshold_pct: number;
@@ -53,8 +53,8 @@ export const DEFAULT_STORAGE_CONFIG: StorageConfig = {
   high_threshold_pct: 85,
   critical_threshold_pct: 95,
   backup_min_verified_retained: 5,
-  backup_daily_retained: 7,
-  backup_weekly_retained: 4,
+  backup_daily_retained: 2,
+  backup_weekly_retained: 1,
   backup_shrink_drop_threshold_pct: 50,
   backup_rolling_auto_retained: 0,
   backup_rolling_window_days: 7,
@@ -77,10 +77,10 @@ export function sanitizeStorageConfig(raw: Partial<StorageConfig> = {}): Storage
     warning_threshold_pct: Math.min(95, Math.max(10, Number(merged.warning_threshold_pct) || 70)),
     high_threshold_pct: Math.min(98, Math.max(20, Number(merged.high_threshold_pct) || 85)),
     critical_threshold_pct: Math.min(100, Math.max(50, Number(merged.critical_threshold_pct) || 95)),
-    // Never allow reducing below 2 verified backups per pharmacy; target 5 recent + 7 daily + 4 weekly
+    // Always retain at least 5 verified cloud backups by default (5 recent + 2 daily + 1 weekly = max 8)
     backup_min_verified_retained: Math.max(2, Math.min(15, Math.floor(Number(merged.backup_min_verified_retained) || 5))),
-    backup_daily_retained: Math.max(0, Math.min(30, Math.floor(Number(merged.backup_daily_retained ?? 7)))),
-    backup_weekly_retained: Math.max(0, Math.min(16, Math.floor(Number(merged.backup_weekly_retained ?? 4)))),
+    backup_daily_retained: Math.max(0, Math.min(30, Math.floor(Number(merged.backup_daily_retained ?? 2)))),
+    backup_weekly_retained: Math.max(0, Math.min(16, Math.floor(Number(merged.backup_weekly_retained ?? 1)))),
     backup_shrink_drop_threshold_pct: Math.max(20, Math.min(90, Math.floor(Number(merged.backup_shrink_drop_threshold_pct ?? 50)))),
     backup_rolling_auto_retained: Math.max(0, Math.min(10, Math.floor(Number(merged.backup_rolling_auto_retained) ?? 0))),
     backup_rolling_window_days: Math.max(1, Math.min(30, Math.floor(Number(merged.backup_rolling_window_days) || 7))),

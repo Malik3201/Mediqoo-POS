@@ -183,5 +183,11 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Bypass Next.js 16 Node.js proxy completely for public APIs, static assets,
+  // downloads, and public marketing pages so they consume ZERO Fluid Active CPU.
+  // Admin (/dashboard, /api/admin, ...), Agent (/agent, /api/agent), Portal (/portal, /api/portal),
+  // and /auth stay 100% protected.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico|api/public|api/v1/public|api/internal/storefront|api/updates|api/cron|api/auth|images/|downloads/|pos/|renewal-copy|download$|android-app$|owner-app$|demo$|$|.*\\.(?:png|jpg|jpeg|webp|svg|ico|gif|woff2|woff|apk|zip|txt|xml|webmanifest)$).*)",
+  ],
 };

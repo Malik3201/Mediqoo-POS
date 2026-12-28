@@ -107,7 +107,8 @@ export async function uploadBufferToR2(
   objectKey: string,
   buffer: Buffer,
   contentType = "application/octet-stream",
-  metadata?: Record<string, string>
+  metadata?: Record<string, string>,
+  cacheControl?: string
 ): Promise<{ size: number }> {
   const client = getR2Client();
   const bucket = getR2BucketName();
@@ -118,6 +119,7 @@ export async function uploadBufferToR2(
       Key: objectKey,
       Body: buffer,
       ContentType: contentType,
+      ...(cacheControl ? { CacheControl: cacheControl } : {}),
       ...(metadata && Object.keys(metadata).length > 0 ? { Metadata: metadata } : {}),
     })
   );

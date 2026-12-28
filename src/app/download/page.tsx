@@ -21,7 +21,7 @@ import {
   getLatestPublicWindowsPosRelease,
 } from "@/lib/public-releases";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Download AivraSol POS for Windows — Pharmacy Management Software Pakistan",

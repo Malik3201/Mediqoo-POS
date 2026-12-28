@@ -7,6 +7,7 @@ import Client from "@/models/Client";
 import { isCloudDashboardEnabled } from "@/lib/status";
 import { extractRequestGeo } from "@/lib/geo-location";
 import { findPendingDiagnosticRequest } from "@/lib/diagnostics/pos-auth";
+import { getPullSignalPublicUrl } from "@/lib/diagnostics/pull-signal";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -160,26 +161,35 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      const client = license.client_id
-        ? await Client.findOne({ id: license.client_id }).lean()
-        : null;
-      const geo = extractRequestGeo(
-        req,
-        body.location,
-        client?.address || client?.name || license.notes
-      );
-      if (geo) {
-        updateFields.location = geo;
-        if (client && client.location?.source !== "admin_manual") {
-          await Client.updateOne(
-            { id: client.id },
-            {
-              $set: {
-                location: geo,
-                ...(!client.address && geo.address ? { address: geo.address } : {}),
-              },
-            }
-          );
+      const seatGeoUpdatedMs = seat.location?.updated_at
+        ? new Date(seat.location.updated_at).getTime()
+        : 0;
+      const needsGeoRefresh =
+        Boolean(body.location) ||
+        !seatGeoUpdatedMs ||
+        Date.now() - seatGeoUpdatedMs > 24 * 60 * 60 * 1000;
+      if (needsGeoRefresh) {
+        const client = license.client_id
+          ? await Client.findOne({ id: license.client_id }).select("id address name location").lean()
+          : null;
+        const geo = extractRequestGeo(
+          req,
+          body.location,
+          client?.address || client?.name || license.notes
+        );
+        if (geo) {
+          updateFields.location = geo;
+          if (client && client.location?.source !== "admin_manual") {
+            await Client.updateOne(
+              { id: client.id },
+              {
+                $set: {
+                  location: geo,
+                  ...(!client.address && geo.address ? { address: geo.address } : {}),
+                },
+              }
+            );
+          }
         }
       }
     } catch {
@@ -376,10 +386,13 @@ export async function POST(req: NextRequest) {
       seat.machine_id
     ).catch(() => null);
 
+    const signal_url = getPullSignalPublicUrl();
     return NextResponse.json(
-      diagnostic_request
-        ? { ...signedResponse, diagnostic_request }
-        : signedResponse,
+      {
+        ...signedResponse,
+        ...(diagnostic_request ? { diagnostic_request } : {}),
+        ...(signal_url ? { signal_url } : {}),
+      },
       { headers: CORS }
     );
   } catch (e: any) {

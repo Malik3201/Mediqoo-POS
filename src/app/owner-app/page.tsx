@@ -6,7 +6,7 @@ import { Footer } from "@/components/landing/Footer";
 import { OwnerAppShowcase } from "@/components/landing/OwnerAppShowcase";
 import { formatReleaseBytes } from "@/lib/public-releases";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "Download AivraSol Owner App (APK) — Remote Pharmacy Monitoring Pakistan",

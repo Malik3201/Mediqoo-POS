@@ -5,6 +5,7 @@ import {
   TELEMETRY_CORS,
   authenticateTelemetryDevice,
 } from "@/lib/diagnostics/pos-auth";
+import { publishPendingPullSignalsToR2 } from "@/lib/diagnostics/pull-signal";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: TELEMETRY_CORS });
@@ -88,6 +89,7 @@ export async function POST(
     reqDoc.expires_at = new Date(now.getTime() + 14 * 24 * 3600 * 1000);
     reqDoc.failure_reason = null;
     await reqDoc.save();
+    await publishPendingPullSignalsToR2();
 
     return NextResponse.json(
       {

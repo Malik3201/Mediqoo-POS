@@ -377,26 +377,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // ── Step 3: Verify registered seat (per correction #7) + silent geo ───
+    // ── Step 3: Verify registered seat (per correction #7) ────────────────
+    // Geo-location is refreshed on license-status / registration (24h throttle)
+    // to eliminate redundant Client reads/writes on every analytics batch.
     const seatUpdate: Record<string, any> = { last_seen_at: new Date() };
-    try {
-      const client = license.client_id
-        ? await Client.findOne({ id: license.client_id }).lean()
-        : null;
-      const geo = extractRequestGeo(
-        req,
-        body?.location,
-        client?.address || client?.name
-      );
-      if (geo) {
-        seatUpdate.location = geo;
-        if (client && client.location?.source !== "admin_manual") {
-          await Client.updateOne({ id: client.id }, { $set: { location: geo } });
-        }
-      }
-    } catch {
-      // Never block event ingestion on geolocation
-    }
 
     const seat = await LicenseSeat.findOneAndUpdate(
       {

@@ -7,6 +7,7 @@ import LicenseSeat from "@/models/LicenseSeat";
 import Client from "@/models/Client";
 import Project from "@/models/Project";
 import DiagnosticLogRequest from "@/models/DiagnosticLogRequest";
+import { publishPendingPullSignalsToR2 } from "@/lib/diagnostics/pull-signal";
 
 export async function POST(req: NextRequest) {
   try {
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
         recentPending.failure_reason = null;
         recentPending.requested_at = new Date();
         await recentPending.save();
+        await publishPendingPullSignalsToR2();
         return NextResponse.json({
           ok: true,
           reused: true,
@@ -99,6 +101,8 @@ export async function POST(req: NextRequest) {
       requested_at: new Date(),
       expires_at: new Date(Date.now() + 14 * 24 * 3600 * 1000),
     });
+
+    await publishPendingPullSignalsToR2();
 
     await recordAdminActivity({
       actor,

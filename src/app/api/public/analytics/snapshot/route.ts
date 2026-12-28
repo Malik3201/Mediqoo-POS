@@ -78,27 +78,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "feature_disabled" }, { status: 403, headers: CORS });
     }
 
-    // Verify registered seat and update last_seen_at + silent geolocation
+    // Verify registered seat and update last_seen_at
+    // (Geolocation refreshes on license-status / registration with 24h throttle.)
     const now = new Date();
     const seatUpdate: Record<string, any> = { last_seen_at: now };
-    try {
-      const client = license.client_id
-        ? await Client.findOne({ id: license.client_id }).lean()
-        : null;
-      const geo = extractRequestGeo(
-        req,
-        body?.location,
-        client?.address || client?.name
-      );
-      if (geo) {
-        seatUpdate.location = geo;
-        if (client && client.location?.source !== "admin_manual") {
-          await Client.updateOne({ id: client.id }, { $set: { location: geo } });
-        }
-      }
-    } catch {
-      // Never block snapshot ingestion on geolocation
-    }
 
     const seat = await LicenseSeat.findOneAndUpdate(
       {
@@ -357,8 +340,8 @@ export async function POST(req: NextRequest) {
       if (Array.isArray(statePayload.suppliers)) updateSet.suppliers = statePayload.suppliers.slice(0, 250);
       if (Array.isArray(statePayload.supplier_payments)) updateSet.supplier_payments = statePayload.supplier_payments.slice(0, 250);
       if (Array.isArray(statePayload.purchase_returns)) updateSet.purchase_returns = statePayload.purchase_returns.slice(0, 150);
-      if (Array.isArray(statePayload.recent_purchases)) updateSet.recent_purchases = statePayload.recent_purchases.slice(0, 250);
-      if (Array.isArray(statePayload.recent_sales_returns)) updateSet.recent_sales_returns = statePayload.recent_sales_returns.slice(0, 200);
+      if (Array.isArray(statePayload.recent_purchases)) updateSet.recent_purchases = statePayload.recent_purchases.slice(0, 120);
+      if (Array.isArray(statePayload.recent_sales_returns)) updateSet.recent_sales_returns = statePayload.recent_sales_returns.slice(0, 100);
       if (statePayload.current_drawer && typeof statePayload.current_drawer === "object") {
         updateSet.current_drawer = statePayload.current_drawer;
       }
@@ -386,7 +369,7 @@ export async function POST(req: NextRequest) {
         };
       }
       if (Array.isArray(statePayload.products_intelligence)) {
-        updateSet.products_intelligence = statePayload.products_intelligence.slice(0, 300);
+        updateSet.products_intelligence = statePayload.products_intelligence.slice(0, 120);
       }
       if (Array.isArray(statePayload.supplier_price_changes)) {
         updateSet.supplier_price_changes = statePayload.supplier_price_changes.slice(0, 50);

@@ -2,22 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import connectToDatabase from "@/lib/db";
 import License from "@/models/License";
 import LicenseSeat from "@/models/LicenseSeat";
-import DiagnosticLogRequest from "@/models/DiagnosticLogRequest";
 import { rateLimit, clientIp } from "@/lib/ai/rate-limit";
 import {
   TELEMETRY_CORS,
   findPendingDiagnosticRequest,
 } from "@/lib/diagnostics/pos-auth";
+import { getPullSignalPublicUrl } from "@/lib/diagnostics/pull-signal";
 
-// Cache active fleet size for 10 min and active pending-pull signal for 5s so ping stays ultra-fast (<5ms)
+// Cache active fleet size for 15 min so ping stays ultra-fast (<5ms).
+// Never drop the entire fleet down to 12s when 1 pharmacy has a pending pull —
+// targeted pull-log signals are published directly to R2 CDN (zero Vercel CPU).
 let cachedActiveSeatCount = 0;
 let cachedAtMs = 0;
-let cachedHasRecentPendingPull = false;
-let cachedPendingCheckedAtMs = 0;
 
 async function resolveAdaptivePingSeconds(): Promise<number> {
   const now = Date.now();
-  if (now - cachedAtMs > 10 * 60 * 1000) {
+  if (now - cachedAtMs > 15 * 60 * 1000) {
     try {
       const cutoff = new Date(now - 2 * 3600 * 1000);
       cachedActiveSeatCount = await LicenseSeat.countDocuments({
@@ -28,24 +28,10 @@ async function resolveAdaptivePingSeconds(): Promise<number> {
       // keep previous cached value
     }
   }
-  if (now - cachedPendingCheckedAtMs > 5_000) {
-    try {
-      const pendingCutoff = new Date(now - 10 * 60 * 1000);
-      const exists = await DiagnosticLogRequest.exists({
-        status: "pending",
-        requested_at: { $gte: pendingCutoff },
-      });
-      cachedHasRecentPendingPull = Boolean(exists);
-      cachedPendingCheckedAtMs = now;
-    } catch {
-      // keep previous cached value
-    }
-  }
-  // Burst to fast 12s polling ONLY while Admin has actively queued a Pull Logs request in the last 10 min
-  if (cachedHasRecentPendingPull && cachedActiveSeatCount < 150) return 12;
-  if (cachedActiveSeatCount < 50) return 30;   // <= 30s automatic pull for small fleets
-  if (cachedActiveSeatCount < 150) return 60;  // 60s when 50..149 online
-  return 180;                                  // 3 min at 150+ online (Vercel-safe)
+  // Safe fallback intervals for older POS builds that don't yet poll R2 signal JSON:
+  if (cachedActiveSeatCount < 50) return 120;  // 2 min (was 30s / 12s burst)
+  if (cachedActiveSeatCount < 150) return 180; // 3 min
+  return 300;                                  // 5 min at 150+ online
 }
 
 export async function OPTIONS() {
@@ -115,6 +101,7 @@ export async function POST(req: NextRequest) {
         ok: true,
         diagnostic_request: diagnosticRequest,
         next_ping_sec: nextPingSec,
+        signal_url: getPullSignalPublicUrl(),
       },
       { headers: TELEMETRY_CORS }
     );

@@ -107,5 +107,8 @@ LicenseSeatSchema.index(
   }
 );
 
+// ── Index 4: Fast active-seat count lookups without collection scans ───────
+LicenseSeatSchema.index({ last_seen_at: 1 });
+
 export default mongoose.models.LicenseSeat ||
   mongoose.model<ILicenseSeat>("LicenseSeat", LicenseSeatSchema);

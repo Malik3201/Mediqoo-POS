@@ -27,6 +27,8 @@ async function connectToDatabase() {
   if (!cached.promise) {
     const opts = {
       bufferCommands: false,
+      maxPoolSize: 5,
+      minPoolSize: 0,
     };
 
     cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {

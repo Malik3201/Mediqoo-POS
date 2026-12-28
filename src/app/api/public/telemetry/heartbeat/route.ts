@@ -15,6 +15,7 @@ import {
   CRASH_INCIDENT_CATEGORIES,
 } from "@/lib/diagnostics/intelligence";
 import { processCriticalIncidentAlert } from "@/lib/diagnostics/critical-alerts";
+import { getPullSignalPublicUrl } from "@/lib/diagnostics/pull-signal";
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: TELEMETRY_CORS });
@@ -345,6 +346,7 @@ export async function POST(req: NextRequest) {
         health_score: evaluation.health_score,
         risk_level: evaluation.risk_level,
         diagnostic_request: diagnosticRequest,
+        signal_url: getPullSignalPublicUrl(),
       },
       { headers: TELEMETRY_CORS }
     );

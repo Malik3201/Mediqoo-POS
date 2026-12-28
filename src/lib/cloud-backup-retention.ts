@@ -131,29 +131,28 @@ export async function enforceBackupRetention(
         }
       );
 
-      try {
-        await AuditLog.create({
-          action: "cloud_backup_retention_deleted",
-          entity_type: "cloud_backup",
-          entity_id: oldBackup.id,
-          metadata: {
-            license_id: licenseId,
-            client_id: oldBackup.client_id,
-            object_key: oldBackup.object_key,
-            size_bytes: oldBackup.size_bytes,
-            created_at: oldBackup.created_at,
-            uploaded_at: oldBackup.uploaded_at,
-            reason: `Tiered retention policy enforced (${plan.keep.length} recovery points kept)`,
-          },
-        });
-      } catch (auditErr) {
-        console.warn("AuditLog creation failed for retention deletion:", auditErr);
-      }
-
       deletedCount++;
     } catch (e: any) {
       console.error(`Error deleting old backup ${oldBackup.id}:`, e);
       errorCount++;
+    }
+  }
+
+  // Write at most ONE summary audit row per retention sweep (never 1 row per pruned backup)
+  if (deletedCount > 0) {
+    try {
+      await AuditLog.create({
+        action: "cloud_backup_retention_summary",
+        entity_type: "license",
+        entity_id: licenseId,
+        metadata: {
+          license_id: licenseId,
+          deleted_count: deletedCount,
+          kept_count: plan.keep.length,
+        },
+      });
+    } catch (auditErr) {
+      console.warn("AuditLog summary failed for retention sweep:", auditErr);
     }
   }
 
