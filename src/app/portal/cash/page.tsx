@@ -32,40 +32,23 @@ import {
   getPortalCached,
   invalidatePortalCache,
 } from "@/lib/portal-cache";
+import {
+  formatPortalDateTime,
+  formatPortalMoney,
+  formatPortalTime,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 function formatPKR(n: number | null | undefined): string {
-  return `Rs ${Math.round(Number(n) || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: "Asia/Karachi",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalDateTime(iso, undefined, undefined, true);
 }
 
 function formatTimeOnly(iso: string | null | undefined): string {
-  if (!iso) return "Live";
-  try {
-    return new Date(iso).toLocaleTimeString("en-PK", {
-      timeZone: "Asia/Karachi",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalTime(iso);
 }
 
 function formatDuration(mins: number | undefined): string {
@@ -76,6 +59,7 @@ function formatDuration(mins: number | undefined): string {
 }
 
 function CashSupervisionContent() {
+  usePortalCountry();
   const searchParams = useSearchParams();
   const sessionParam = searchParams.get("session");
   const tabParam = searchParams.get("tab");

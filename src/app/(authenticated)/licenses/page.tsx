@@ -135,6 +135,7 @@ type Form = {
   expires_at: string;
   machine_fingerprint: string;
   notes: string;
+  country_code: "PK" | "GH";
 };
 
 const emptyForm: Form = {
@@ -143,6 +144,7 @@ const emptyForm: Form = {
   expires_at: "",
   machine_fingerprint: "",
   notes: "",
+  country_code: "PK",
 };
 
 function generateLicenseKey() {
@@ -364,6 +366,9 @@ export default function LicensesPage() {
       machine_fingerprint: form.machine_fingerprint.trim() || null,
       notes: form.notes.trim() || null,
       features: project.modules_config ?? {},
+      country_code: form.country_code || "PK",
+      country_profile_version: 1,
+      workspace_id: form.country_code === "GH" ? `gh_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}` : null,
       issued_by: session?.user?.id ?? null,
       status: "active",
     };
@@ -1173,6 +1178,26 @@ export default function LicensesPage() {
                 </p>
               </div>
             )}
+            <div className="grid gap-2">
+              <Label>Country Edition</Label>
+              <Select
+                value={form.country_code}
+                onValueChange={(v) => setForm({ ...form, country_code: v === "GH" ? "GH" : "PK" })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PK">Pakistan (PKR / Rs — Default)</SelectItem>
+                  <SelectItem value="GH">Ghana (GHS / GH₵ — Non-fiscal / English)</SelectItem>
+                </SelectContent>
+              </Select>
+              {form.country_code === "GH" && (
+                <p className="text-[11px] text-amber-700">
+                  Provisions an isolated Ghana workspace (English, GH₵, catalog pending import, GRA E-VAT postponed).
+                </p>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Seats</Label>
@@ -1759,6 +1784,7 @@ export default function LicensesPage() {
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="PKR">PKR</SelectItem>
+                              <SelectItem value="GHS">GHS (GH₵)</SelectItem>
                               <SelectItem value="USD">USD</SelectItem>
                             </SelectContent>
                           </Select>

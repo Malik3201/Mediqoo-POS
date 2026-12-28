@@ -317,6 +317,8 @@ export async function POST(req: NextRequest) {
     const { resolveEffectivePharmacyLogo } = await import("@/lib/branding/logo-service");
     const resolvedBranding = resolveEffectivePharmacyLogo({ license });
 
+    const resolvedCountryCode = String(license.country_code || "PK").trim().toUpperCase() === "GH" ? "GH" : "PK";
+    const resolvedCountrySwitchStatus = license.country_switch?.status || "none";
     const payload = {
       cloud_dashboard_enabled: cloudDashEnabled,
       analytics_bootstrap_needed: analyticsBootstrapNeeded,
@@ -324,6 +326,28 @@ export async function POST(req: NextRequest) {
       online_orders_enabled: onlineOrdersEnabled,
       branding_version: resolvedBranding.brandingVersion,
       branding_logo_url: resolvedBranding.logoUrl,
+      country_code: resolvedCountryCode,
+      country_profile_version: Number(license.country_profile_version || 1),
+      currency_code: resolvedCountryCode === "GH" ? "GHS" : "PKR",
+      workspace_id: license.workspace_id || null,
+      country_switch: {
+        status: resolvedCountrySwitchStatus,
+        requested_country: license.country_switch?.requested_country || null,
+        current_country: license.country_switch?.current_country || resolvedCountryCode,
+        request_id: license.country_switch?.request_id || null,
+        requested_at: license.country_switch?.requested_at
+          ? new Date(license.country_switch.requested_at).toISOString()
+          : null,
+        requested_by: license.country_switch?.requested_by || null,
+        decided_at: license.country_switch?.decided_at
+          ? new Date(license.country_switch.decided_at).toISOString()
+          : null,
+        decided_by: license.country_switch?.decided_by || null,
+        rejection_reason: license.country_switch?.rejection_reason || null,
+        workspace_id: license.country_switch?.workspace_id || license.workspace_id || null,
+        profile_version: Number(license.country_switch?.profile_version || license.country_profile_version || 1),
+      },
+      country_switch_status: resolvedCountrySwitchStatus,
       effective_status,
       expires_at: license.expires_at ? license.expires_at.toISOString() : null,
       grace_until: isTrialLicense ? null : (license.grace_until ? license.grace_until.toISOString() : null),

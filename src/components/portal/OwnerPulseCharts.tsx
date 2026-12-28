@@ -2,6 +2,12 @@
 
 import React, { useMemo, useState } from "react";
 import { TrendingUp, Sparkles, CreditCard, Banknote, Smartphone, BookOpen } from "lucide-react";
+import {
+  formatPortalMoney,
+  formatPortalShortMoney,
+  getActivePortalCountryProfile,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 export interface TrendPoint {
   date: string;
@@ -15,21 +21,19 @@ export interface TrendPoint {
 }
 
 function fmtPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function fmtShortPKR(n: number): string {
-  const abs = Math.abs(n || 0);
-  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${(n / 1_000).toFixed(abs >= 100_000 ? 0 : 1)}k`;
-  return `${Math.round(n || 0)}`;
+  return formatPortalShortMoney(n);
 }
 
 function fmtShortDate(ymd: string): string {
+  const profile = getActivePortalCountryProfile();
   try {
     const [y, m, d] = ymd.split("-").map(Number);
     const dt = new Date(y, (m || 1) - 1, d || 1);
-    return dt.toLocaleDateString("en-PK", { day: "numeric", month: "short" });
+    return dt.toLocaleDateString(profile.locale, { day: "numeric", month: "short" });
   } catch {
     return ymd;
   }
@@ -46,6 +50,7 @@ export function SalesTrendCard({
 }) {
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [metric, setMetric] = useState<"net_sales" | "gross_profit">("net_sales");
+  usePortalCountry();
 
   const stats = useMemo(() => {
     if (!trend.length) {
@@ -172,7 +177,7 @@ export function SalesTrendCard({
       <div className="px-4 sm:px-5 pt-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2 flex-wrap">
           <span className="text-xl sm:text-2xl font-extrabold text-[#0F172A] tabular-nums tracking-tight">
-            {activePoint ? fmtPKR(activePoint[metric]) : "Rs 0"}
+            {activePoint ? fmtPKR(activePoint[metric]) : fmtPKR(0)}
           </span>
           {activePoint && (
             <span className="text-xs font-bold text-[#0F766E] bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
@@ -343,6 +348,7 @@ export function BusinessHealthCard({
   opStatus: any;
   periodLabel: string;
 }) {
+  const portalCountry = usePortalCountry();
   // Compute clear, owner-friendly Pharmacy Pulse Score (0 - 100)
   const { score, label, tone, notes } = useMemo(() => {
     let pts = 72;
@@ -400,7 +406,7 @@ export function BusinessHealthCard({
     { key: "cash", label: "Cash", amount: cashAmt, pct: (cashAmt / totalTender) * 100, color: "bg-teal-500", text: "text-teal-700", icon: Banknote },
     { key: "card", label: "Card", amount: cardAmt, pct: (cardAmt / totalTender) * 100, color: "bg-indigo-500", text: "text-indigo-700", icon: CreditCard },
     { key: "wallet", label: "Wallet", amount: walletAmt, pct: (walletAmt / totalTender) * 100, color: "bg-sky-500", text: "text-sky-700", icon: Smartphone },
-    { key: "credit", label: "Khata", amount: creditAmt, pct: (creditAmt / totalTender) * 100, color: "bg-amber-500", text: "text-amber-700", icon: BookOpen },
+    { key: "credit", label: portalCountry.code === "GH" ? "Credit" : "Khata", amount: creditAmt, pct: (creditAmt / totalTender) * 100, color: "bg-amber-500", text: "text-amber-700", icon: BookOpen },
   ];
 
   // Semi-circle SVG arc math

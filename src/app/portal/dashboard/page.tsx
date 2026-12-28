@@ -32,6 +32,12 @@ import {
   type TrendPoint,
 } from "@/components/portal/OwnerPulseCharts";
 import { fetchPortalCached, getPortalCached } from "@/lib/portal-cache";
+import {
+  formatPortalDateTime,
+  formatPortalMoney,
+  formatPortalTime,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 type Period = "today" | "7d" | "30d";
 
@@ -44,37 +50,16 @@ const PERIOD_LABELS: Record<Period, string> = {
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
 
 function formatPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
-function formatDateTime(iso: string | null | undefined, tz = "Asia/Karachi"): string {
+function formatDateTime(iso: string | null | undefined, tz?: string): string {
   if (!iso) return "Never";
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: tz,
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalDateTime(iso, tz);
 }
 
-function formatShiftTime(iso: string | null | undefined, tz = "Asia/Karachi"): string {
-  if (!iso) return "Live";
-  try {
-    return new Date(iso).toLocaleTimeString("en-PK", {
-      timeZone: tz,
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+function formatShiftTime(iso: string | null | undefined, tz?: string): string {
+  return formatPortalTime(iso, tz);
 }
 
 const OWNER_SHORTCUTS = [
@@ -90,6 +75,7 @@ const OWNER_SHORTCUTS = [
 
 export default function PortalOverviewPage() {
   const router = useRouter();
+  const portalCountry = usePortalCountry();
   const [period, setPeriod] = useState<Period>("today");
   const [data, setData] = useState<any | null>(null);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
@@ -591,7 +577,7 @@ export default function PortalOverviewPage() {
         >
           <div className="flex items-start justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              Customer Khata
+              {portalCountry.labels.creditAccount}
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center group-hover:bg-amber-600 group-hover:text-white transition-colors shrink-0">
               <Users className="w-4 h-4" />
@@ -693,7 +679,7 @@ export default function PortalOverviewPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-extrabold text-[#0F172A] truncate group-hover:text-[#0F766E]">
-                    {sc.label}
+                    {sc.href === "/portal/khata" ? portalCountry.labels.creditAccount : sc.label}
                   </p>
                   <p className="text-[10.5px] text-slate-600 truncate">{sc.sub}</p>
                 </div>

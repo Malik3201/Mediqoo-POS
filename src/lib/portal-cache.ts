@@ -204,6 +204,19 @@ export interface CachedPortalMe {
   pharmacy_logo?: string | null;
   email: string;
   role: string;
+  country_code?: "PK" | "GH";
+  currency_code?: string;
+  currency_symbol?: string;
+  locale?: string;
+  timezone?: string;
+  country_labels?: {
+    creditAccount: string;
+    creditPayment: string;
+    creditShort: string;
+    supplierPurchase: string;
+    supplierAccounts: string;
+    inventoryStock: string;
+  };
   cached_at?: number;
 }
 

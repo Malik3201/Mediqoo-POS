@@ -35,23 +35,18 @@ import {
   getPortalCached,
   invalidatePortalCache,
 } from "@/lib/portal-cache";
+import {
+  formatPortalDate,
+  formatPortalMoney,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 function formatPKR(n: number | undefined | null): string {
-  const val = Number(n || 0);
-  return `Rs ${Math.round(val).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDate(iso?: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return String(iso);
-  }
+  return formatPortalDate(iso);
 }
 
 const FILTER_TABS = [
@@ -87,6 +82,7 @@ function movementBadge(status?: string): {
 }
 
 function InventoryPageInner() {
+  usePortalCountry();
   const searchParams = useSearchParams();
   const router = useRouter();
 

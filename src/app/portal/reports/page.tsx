@@ -28,25 +28,22 @@ import {
   PortalStatusBadge,
 } from "@/components/portal/PortalUI";
 import { fetchPortalCached, getPortalCached } from "@/lib/portal-cache";
+import {
+  formatPortalDate,
+  formatPortalMoney,
+  getActivePortalCountryProfile,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 type ReportCategory = "sales" | "purchases" | "customers" | "inventory" | "financial";
 type ReportPeriod = "today" | "7d" | "30d" | "90d";
 
 function formatPKR(n: number | null | undefined): string {
-  return `Rs ${Math.round(Number(n || 0)).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString("en-PK", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return String(iso);
-  }
+  return formatPortalDate(iso);
 }
 
 function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
@@ -74,6 +71,7 @@ function downloadCsv(filename: string, headers: string[], rows: (string | number
 }
 
 function ReportsCenterContent() {
+  usePortalCountry();
   const searchParams = useSearchParams();
   const initialCat = (searchParams.get("category") as ReportCategory) || "sales";
   const initialPeriod = (searchParams.get("period") as ReportPeriod) || "30d";
@@ -269,7 +267,7 @@ function ReportsCenterContent() {
       const fin = data.financial_report?.summary || {};
       downloadCsv(
         `aivrasol-financial-summary-${period}-${dateStamp}.csv`,
-        ["Line Item", "Amount (PKR)"],
+        ["Line Item", `Amount (${getActivePortalCountryProfile().currencyCode})`],
         [
           ["Gross Revenue", Math.round(fin.gross_revenue || 0)],
           ["Sales Returns", Math.round(fin.sales_returns || 0)],
@@ -282,7 +280,7 @@ function ReportsCenterContent() {
             "Operating Surplus (After Verified Expenses)",
             Math.round(fin.operating_surplus_after_verified_expenses || 0),
           ],
-          ["Verified Customer Receivables (Khata)", Math.round(fin.customer_receivables || 0)],
+          [`Verified Customer Receivables (${getActivePortalCountryProfile().labels.creditShort})`, Math.round(fin.customer_receivables || 0)],
           ["Verified Supplier Payables", Math.round(fin.verified_supplier_payables || 0)],
           [
             "Unverified Historical Purchases (Excluded from Payable)",
@@ -321,7 +319,11 @@ function ReportsCenterContent() {
       <PortalPageHeader
         icon={<BarChart3 className="w-5 h-5" />}
         title="Advanced Report Center"
-        subtitle="Reconciled Sales, Purchase, Khata Aging, Inventory Risk & P&L Statements with direct record drill-down."
+        subtitle={
+          getActivePortalCountryProfile().code === "GH"
+            ? "Reconciled Sales, Purchase, Customer Credit Aging, Inventory Risk & P&L Statements with direct record drill-down."
+            : "Reconciled Sales, Purchase, Khata Aging, Inventory Risk & P&L Statements with direct record drill-down."
+        }
         badge={
           <PortalStatusBadge tone="emerald">
             {data?.pharmacy_name || "AivraSol Pharmacy"}

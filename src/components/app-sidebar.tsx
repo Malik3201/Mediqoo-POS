@@ -54,6 +54,7 @@ const primary = [
   { title: "Clients", url: "/clients", icon: Building2 },
   { title: "Projects", url: "/projects", icon: FolderKanban },
   { title: "Licenses", url: "/licenses", icon: KeyRound },
+  { title: "Country Requests", url: "/country-requests", icon: Globe },
   { title: "Quick 3-Day Trial", url: "/quick-trial", icon: Zap },
   { title: "Pharmacy Websites", url: "/pharmacy-websites", icon: Globe },
   { title: "Central Medicine Images", url: "/central-images", icon: Images },

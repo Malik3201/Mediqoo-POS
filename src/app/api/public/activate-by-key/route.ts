@@ -246,10 +246,25 @@ export async function POST(req: NextRequest) {
     }
 
     const resolvedLogo = resolveEffectivePharmacyLogo({ license: lic, project });
+    const resolvedCountryCode = String(lic.country_code || "PK").trim().toUpperCase() === "GH" ? "GH" : "PK";
+    const expectedCountry = String(body?.expected_country_code || "").trim().toUpperCase();
+    if (expectedCountry && (expectedCountry === "PK" || expectedCountry === "GH") && expectedCountry !== resolvedCountryCode) {
+      return NextResponse.json(
+        {
+          error: "country_mismatch",
+          message: `This license belongs to ${resolvedCountryCode}, not ${expectedCountry}. Cross-country activation is blocked.`,
+        },
+        { status: 403, headers: CORS }
+      );
+    }
 
     const payload = {
       branding_logo_url: resolvedLogo.logoUrl,
       branding_version: resolvedLogo.brandingVersion,
+      country_code: resolvedCountryCode,
+      country_profile_version: Number(lic.country_profile_version || 1),
+      currency_code: resolvedCountryCode === "GH" ? "GHS" : "PKR",
+      workspace_id: lic.workspace_id || null,
       client: client
         ? {
             address: client.address || null,

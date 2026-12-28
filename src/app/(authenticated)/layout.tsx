@@ -13,6 +13,7 @@ const PAGE_LABELS: Array<{ match: string; title: string; section: string }> = [
   { match: "/clients", title: "Clients", section: "Core Operations" },
   { match: "/projects", title: "Projects", section: "Core Operations" },
   { match: "/licenses", title: "Licenses", section: "Core Operations" },
+  { match: "/country-requests", title: "Country Requests", section: "Core Operations" },
   { match: "/quick-trial", title: "Quick 3-Day Trial", section: "Core Operations" },
   { match: "/pharmacy-websites", title: "Pharmacy Websites", section: "Core Operations" },
   { match: "/central-images", title: "Central Medicine Images", section: "Core Operations" },

@@ -14,32 +14,27 @@ import {
   Receipt,
 } from "lucide-react";
 
+import {
+  formatPortalDateTime,
+  formatPortalMoney,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
+
 interface InvoiceDetailDrawerProps {
   invoiceId: string | null;
   onClose: () => void;
 }
 
 function formatPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
-function formatDateTime(iso: string, timezone = "Asia/Karachi"): string {
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: timezone,
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+function formatDateTime(iso: string, timezone?: string): string {
+  return formatPortalDateTime(iso, timezone, undefined, true);
 }
 
 export default function InvoiceDetailDrawer({ invoiceId, onClose }: InvoiceDetailDrawerProps) {
+  const portalCountry = usePortalCountry();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -338,7 +333,11 @@ export default function InvoiceDetailDrawer({ invoiceId, onClose }: InvoiceDetai
                     {inv.payment_method}
                   </p>
                   <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                    {inv.payment_method === "credit" ? "Khata Receivable" : "Paid at Counter"}
+                    {inv.payment_method === "credit"
+                      ? portalCountry.code === "GH"
+                        ? "Credit Receivable"
+                        : "Khata Receivable"
+                      : "Paid at Counter"}
                   </p>
                 </div>
 

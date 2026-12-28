@@ -13,6 +13,7 @@ import HistoricalDailyAnalytics from "@/models/HistoricalDailyAnalytics";
 import HistoricalTopProduct from "@/models/HistoricalTopProduct";
 import HistoricalRecentSale from "@/models/HistoricalRecentSale";
 import Project from "@/models/Project";
+import { formatPortalCurrency, getAdminCountryProfile } from "@/lib/country";
 import {
   computeFinancialSummary,
   formatLocalDate,
@@ -71,6 +72,8 @@ export async function GET(req: NextRequest) {
               plan_name?: string;
               expires_at?: Date;
               features?: any;
+              country_code?: string;
+              workspace_id?: string | null;
             }>
           >(),
         InventorySnapshot.find({ client_id: clientId }).lean<
@@ -97,8 +100,9 @@ export async function GET(req: NextRequest) {
           .lean<{ received_at?: Date; occurred_at?: Date; terminal_number?: number }>(),
       ]);
 
-    const timezone = client?.timezone ?? "Asia/Karachi";
     const primaryLicense = licenses.find((l) => l.status === "active") || licenses[0] || null;
+    const countryProfile = getAdminCountryProfile(primaryLicense?.country_code);
+    const timezone = client?.timezone ?? countryProfile.timezone;
     const licenseIds = licenses.map((l) => l.id);
 
     const seats = licenseIds.length
@@ -1000,6 +1004,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       period: selectedPeriod,
       timezone,
+      country_code: countryProfile.code,
+      currency_code: countryProfile.currencyCode,
+      currency_symbol: countryProfile.currencySymbol,
+      locale: countryProfile.locale,
+      workspace_id: primaryLicense?.workspace_id || null,
       pharmacy: {
         id: client?.id ?? clientId,
         name: resolvedPharmacyName,
@@ -1051,9 +1060,9 @@ export async function GET(req: NextRequest) {
         invoices_today: kpisByPeriod.today.invoice_count,
         verified_cash_status:
           currentDrawer?.status === "open"
-            ? `Drawer Open • Expected Rs ${Math.round(expectedDrawerCash).toLocaleString()}`
+            ? `Drawer Open • Expected ${formatPortalCurrency(expectedDrawerCash, countryProfile.code)}`
             : currentDrawer?.variance
-            ? `Closed • Variance Rs ${Math.round(currentDrawer.variance).toLocaleString()}`
+            ? `Closed • Variance ${formatPortalCurrency(currentDrawer.variance, countryProfile.code)}`
             : "Drawer Reconciled",
         major_discounts_today: kpisByPeriod.today.discount_total,
         credit_collections_today: (primaryState?.khata_payments || [])

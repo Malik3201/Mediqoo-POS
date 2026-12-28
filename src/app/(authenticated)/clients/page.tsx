@@ -119,6 +119,7 @@ export default function ClientsPage() {
       address: form.address || null,
       notes: form.notes || null,
       status: form.status,
+      timezone: form.timezone || "Asia/Karachi",
     };
     
     try {

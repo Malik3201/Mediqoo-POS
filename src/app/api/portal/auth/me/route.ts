@@ -9,6 +9,7 @@ import OwnerPortalState from "@/models/OwnerPortalState";
 import Project from "@/models/Project";
 import License from "@/models/License";
 import { resolveEffectivePharmacyLogo } from "@/lib/branding/logo-service";
+import { getAdminCountryProfile } from "@/lib/country";
 
 /**
  * GET /api/portal/auth/me
@@ -32,7 +33,7 @@ export async function GET(req: NextRequest) {
         .lean<any>(),
       License.find({ client_id: user.client_id })
         .sort({ created_at: -1 })
-        .select("id status features branding project_id")
+        .select("id status features branding project_id country_code country_profile_version workspace_id")
         .lean<any[]>(),
     ]);
 
@@ -59,12 +60,20 @@ export async function GET(req: NextRequest) {
 
     // Check cloud backup feature entitlement for this client
     const hasCloudBackup = clientLicenses.some((l) => l.features?.cloud_backup === true);
+    const countryProfile = getAdminCountryProfile(primaryLicense?.country_code);
 
     return NextResponse.json({
       ok: true,
       pharmacy_name: resolvedPharmacyName,
       pharmacy_logo: resolvedPharmacyLogo,
       branding_version: resolvedBranding.brandingVersion,
+      country_code: countryProfile.code,
+      currency_code: countryProfile.currencyCode,
+      currency_symbol: countryProfile.currencySymbol,
+      locale: countryProfile.locale,
+      timezone: countryProfile.timezone,
+      workspace_id: primaryLicense?.workspace_id || null,
+      country_profile: countryProfile,
       user: {
         id: user.id,
         name: user.name,
@@ -74,13 +83,20 @@ export async function GET(req: NextRequest) {
         last_login_at: user.last_login_at,
         pharmacy_name: resolvedPharmacyName,
         pharmacy_logo: resolvedPharmacyLogo,
+        country_code: countryProfile.code,
+        currency_code: countryProfile.currencyCode,
+        currency_symbol: countryProfile.currencySymbol,
+        locale: countryProfile.locale,
+        timezone: countryProfile.timezone,
+        country_labels: countryProfile.labels,
         client: client ? {
           name: client.name,
           contact_name: client.contact_name,
           contact_email: client.contact_email,
           contact_phone: client.contact_phone,
           address: client.address,
-          timezone: client.timezone,
+          timezone: client.timezone || countryProfile.timezone,
+          country_code: countryProfile.code,
           has_cloud_backup: !!hasCloudBackup,
         } : null,
       },

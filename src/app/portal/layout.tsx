@@ -31,6 +31,10 @@ import {
   setCachedPortalMe,
   type CachedPortalMe,
 } from "@/lib/portal-cache";
+import {
+  formatPortalMoney,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 import { PortalConfirmModal } from "@/components/portal/PortalUI";
 
 type PortalMe = CachedPortalMe;
@@ -271,6 +275,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   // Track whether /api/portal/auth/me has already been verified for this authenticated session
   const sessionVerifiedRef = useRef(false);
+  const portalCountry = usePortalCountry();
+  const isGhanaPortal = portalCountry.code === "GH";
   const pendingTimerRef = useRef<number | null>(null);
   const pathnameRef = useRef(pathname);
   pathnameRef.current = pathname;
@@ -370,9 +376,22 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           pharmacy_logo: resolvedLogo,
           email: u?.email || data?.email || "",
           role: u?.role || data?.role || "owner",
+          country_code: data?.country_code === "GH" ? "GH" : "PK",
+          currency_code: data?.currency_code,
+          currency_symbol: data?.currency_symbol,
+          locale: data?.locale,
+          timezone: data?.timezone,
+          country_labels: u?.country_labels || data?.country_profile?.labels,
         };
         setCachedPortalMe(nextMe);
         setMe(nextMe);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("aivrasol:country-updated", {
+              detail: { country_code: nextMe.country_code },
+            })
+          );
+        }
       })
       .catch(() => {
         // Keep session intact on transient network hiccup; server middleware guards auth.
@@ -645,13 +664,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     const active = isRouteActive(item.href);
     const isPending = pendingHref === item.href && !active;
     const showWebBadge = item.href === "/portal/website" && onlineOrderBadgeCount > 0;
+    const isKhataNav = item.href === "/portal/khata";
+    const navLabel = isKhataNav && isGhanaPortal ? "Customer Credit" : item.label;
     return (
       <Link
         key={item.href}
         href={item.href}
         prefetch={false}
         onClick={() => startRoutePending(item.href)}
-        title={sidebarCollapsed ? item.label : undefined}
+        title={sidebarCollapsed ? navLabel : undefined}
         className={`relative group flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-semibold transition-all ${
           active
             ? "bg-[#0F766E] text-white shadow-xs"
@@ -669,7 +690,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             }`}
           />
         )}
-        {!sidebarCollapsed && <span className="truncate flex-1">{item.label}</span>}
+        {!sidebarCollapsed && <span className="truncate flex-1">{navLabel}</span>}
         {showWebBadge && !sidebarCollapsed && (
           <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">
             {onlineOrderBadgeCount}
@@ -832,7 +853,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
               <div className="text-xs text-slate-300 truncate">
                 {newOrderBanner.customer_name} •{" "}
                 <span className="font-bold text-teal-400">
-                  PKR {Number(newOrderBanner.total_pkr || 0).toLocaleString()}
+                  {formatPortalMoney(Number(newOrderBanner.total_pkr || 0), me?.country_code)}
                 </span>
               </div>
             </div>
@@ -1096,7 +1117,11 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
                       />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold truncate">{item.shortLabel}</p>
+                      <p className="text-xs font-extrabold truncate">
+                        {item.href === "/portal/khata" && isGhanaPortal
+                          ? "Credit"
+                          : item.shortLabel}
+                      </p>
                       <p
                         className={`text-[11px] truncate mt-0.5 ${
                           active ? "text-slate-300" : "text-slate-600"

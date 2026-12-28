@@ -20,30 +20,23 @@ import {
   PortalEmptyState,
 } from "@/components/portal/PortalUI";
 import { fetchPortalCached, getPortalCached } from "@/lib/portal-cache";
+import {
+  formatPortalDateTime,
+  formatPortalMoney,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 function formatPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: "Asia/Karachi",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalDateTime(iso, undefined, undefined, true);
 }
 
 function ReturnsContent() {
   const searchParams = useSearchParams();
+  usePortalCountry();
   const [activeTab, setActiveTab] = useState<"sales" | "purchases">("sales");
   const [period, setPeriod] = useState(searchParams.get("period") || "30d");
   const [searchInput, setSearchInput] = useState(searchParams.get("q") || "");

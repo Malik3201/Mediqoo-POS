@@ -29,27 +29,23 @@ import {
   PortalEmptyState,
 } from "@/components/portal/PortalUI";
 import { fetchPortalCached, getPortalCached } from "@/lib/portal-cache";
+import {
+  formatPortalDate,
+  formatPortalMoney,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 function formatPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: "Asia/Karachi",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalDate(iso);
 }
 
 function PurchasesContent() {
   const searchParams = useSearchParams();
+  usePortalCountry();
   const initialTab = searchParams.get("tab") === "suppliers" ? "suppliers" : "grns";
 
   const [activeTab, setActiveTab] = useState<"grns" | "suppliers">(initialTab);

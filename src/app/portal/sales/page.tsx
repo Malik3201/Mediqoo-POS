@@ -21,29 +21,23 @@ import {
   PortalEmptyState,
 } from "@/components/portal/PortalUI";
 import { fetchPortalCached, getPortalCached } from "@/lib/portal-cache";
+import {
+  formatPortalDateTime,
+  formatPortalMoney,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 function formatPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDateTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: "Asia/Karachi",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalDateTime(iso, undefined, undefined, true);
 }
 
 function SalesExplorerContent() {
   const searchParams = useSearchParams();
+  const portalCountry = usePortalCountry();
 
   const [period, setPeriod] = useState(searchParams.get("period") || "30d");
   const [fromDate, setFromDate] = useState(searchParams.get("from") || "");
@@ -284,7 +278,7 @@ function SalesExplorerContent() {
               <option value="cash">Cash Counter Sales</option>
               <option value="card">Card / POS Machine</option>
               <option value="wallet">Mobile Wallet / Online</option>
-              <option value="credit">Customer Credit (Khata)</option>
+              <option value="credit">{portalCountry.labels.creditAccount}</option>
             </select>
           </div>
 
@@ -316,9 +310,9 @@ function SalesExplorerContent() {
               className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#009A4D]"
             >
               <option value="all">All Finalized Invoices</option>
-              <option value="high_discount">High Discounts (≥15% or ≥Rs 500)</option>
+              <option value="high_discount">High Discounts (≥15% or ≥{formatPKR(500)})</option>
               <option value="has_returns">Invoices with Sales Returns</option>
-              <option value="credit">Credit / Khata Bills Only</option>
+              <option value="credit">{portalCountry.code === "GH" ? "Credit Bills Only" : "Credit / Khata Bills Only"}</option>
             </select>
           </div>
         </div>
@@ -350,7 +344,7 @@ function SalesExplorerContent() {
           tone="emerald"
         />
         <PortalKpiCard
-          label="Credit (Khata)"
+          label={portalCountry.code === "GH" ? "Credit Sales" : "Credit (Khata)"}
           value={formatPKR(summary.credit_sales ?? 0)}
           className="col-span-2 sm:col-span-1"
         />

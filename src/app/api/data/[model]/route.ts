@@ -372,6 +372,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ mo
       body.seats = parsedSeats;
     }
 
+    // Prevent generic PATCH from silently altering an existing license's country/workspace
+    // (must go through audited Super Admin Country Change Request approval).
+    if (model === "licenses") {
+      delete body.country_code;
+      delete body.country_profile_version;
+      delete body.workspace_id;
+      delete body.country_switch;
+    }
+
     // When a license's expiry, status, grace_until, seats, or features change via generic PATCH,
     // automatically bump `license_version` so POS accepts the new signed server state immediately.
     let updateDoc: any = body;

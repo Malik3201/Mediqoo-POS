@@ -114,6 +114,26 @@ export interface ILicense extends Document {
     revoked_by?: string | null;
     notes?: string | null;
   };
+  /**
+   * Server-authorized country edition & isolated workspace identity.
+   * Defaults strictly to "PK" so existing Pakistan licenses behave identically.
+   */
+  country_code?: "PK" | "GH";
+  country_profile_version?: number;
+  workspace_id?: string | null;
+  country_switch?: {
+    status: "none" | "pending" | "approved" | "rejected";
+    requested_country?: "PK" | "GH" | null;
+    current_country?: "PK" | "GH" | null;
+    request_id?: string | null;
+    requested_at?: Date | null;
+    requested_by?: string | null;
+    decided_at?: Date | null;
+    decided_by?: string | null;
+    rejection_reason?: string | null;
+    workspace_id?: string | null;
+    profile_version?: number | null;
+  };
   created_at: Date;
   updated_at: Date;
 }
@@ -229,6 +249,25 @@ const LicenseSchema = new Schema<ILicense>(
       }, { _id: false }),
       default: () => ({ status: "disabled" }),
     },
+    country_code: { type: String, enum: ["PK", "GH"], default: "PK" },
+    country_profile_version: { type: Number, default: 1 },
+    workspace_id: { type: String, default: null },
+    country_switch: {
+      type: new Schema({
+        status: { type: String, enum: ["none", "pending", "approved", "rejected"], default: "none" },
+        requested_country: { type: String, enum: ["PK", "GH"], default: null },
+        current_country: { type: String, enum: ["PK", "GH"], default: null },
+        request_id: { type: String, default: null },
+        requested_at: { type: Date, default: null },
+        requested_by: { type: String, default: null },
+        decided_at: { type: Date, default: null },
+        decided_by: { type: String, default: null },
+        rejection_reason: { type: String, default: null },
+        workspace_id: { type: String, default: null },
+        profile_version: { type: Number, default: null },
+      }, { _id: false }),
+      default: () => ({ status: "none" }),
+    },
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },
@@ -267,7 +306,18 @@ function shouldIncrementVersion(update: any) {
   const setObj = update.$set || {};
   const unsetObj = update.$unset || {};
 
-  const sensitiveFields = ["status", "expires_at", "grace_until", "seats", "features", "revoked_at"];
+  const sensitiveFields = [
+    "status",
+    "expires_at",
+    "grace_until",
+    "seats",
+    "features",
+    "revoked_at",
+    "country_code",
+    "country_profile_version",
+    "workspace_id",
+    "country_switch",
+  ];
   const hasBillingChange = Object.keys(setObj).some(k => k === "billing" || k.startsWith("billing."));
   
   return sensitiveFields.some(field => setObj[field] !== undefined || unsetObj[field] !== undefined) || hasBillingChange;
@@ -338,7 +388,11 @@ LicenseSchema.pre("save", function () {
     this.isModified("seats") ||
     this.isModified("features") ||
     this.isModified("billing") ||
-    this.isModified("revoked_at")
+    this.isModified("revoked_at") ||
+    this.isModified("country_code") ||
+    this.isModified("country_profile_version") ||
+    this.isModified("workspace_id") ||
+    this.isModified("country_switch")
   ) {
     if (!this.isNew && !this.isModified("license_version")) {
       this.license_version = (this.license_version || 1) + 1;

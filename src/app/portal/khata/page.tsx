@@ -32,23 +32,19 @@ import {
   getPortalCached,
   invalidatePortalCache,
 } from "@/lib/portal-cache";
+import {
+  formatPortalDate,
+  formatPortalMoney,
+  getActivePortalCountryProfile,
+  usePortalCountry,
+} from "@/lib/portal-country-client";
 
 function formatPKR(n: number): string {
-  return `Rs ${Math.round(n || 0).toLocaleString("en-PK")}`;
+  return formatPortalMoney(n);
 }
 
 function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString("en-PK", {
-      timeZone: "Asia/Karachi",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return iso;
-  }
+  return formatPortalDate(iso);
 }
 
 const FOLLOW_UP_LABELS: Record<string, { label: string; tone: "slate" | "sky" | "amber" | "rose" | "emerald" }> = {
@@ -61,6 +57,7 @@ const FOLLOW_UP_LABELS: Record<string, { label: string; tone: "slate" | "sky" | 
 
 function KhataContent() {
   const searchParams = useSearchParams();
+  const portalCountry = usePortalCountry();
   const [searchInput, setSearchInput] = useState(searchParams.get("q") || "");
   const [debouncedQuery, setDebouncedQuery] = useState(searchParams.get("q") || "");
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "all");
@@ -232,7 +229,7 @@ function KhataContent() {
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Khata Statement - ${cust.name}</title>
+  <title>${getActivePortalCountryProfile().labels.creditAccount} Statement - ${cust.name}</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { margin: 0; padding: 32px; color: #0f172a; background: #fff; }
@@ -254,9 +251,9 @@ function KhataContent() {
       ${pharmacy?.phone ? `<p class="sub">Phone: ${pharmacy.phone}</p>` : ""}
     </div>
     <div style="text-align:right;">
-      <p style="font-size:18px;font-weight:800;margin:0;">CUSTOMER KHATA STATEMENT</p>
+      <p style="font-size:18px;font-weight:800;margin:0;">${getActivePortalCountryProfile().labels.creditAccount.toUpperCase()} STATEMENT</p>
       <p class="sub">Customer: <strong>${cust.name}</strong> ${cust.phone ? `(${cust.phone})` : ""}</p>
-      <p class="sub">Generated: ${new Date().toLocaleDateString("en-PK")}</p>
+      <p class="sub">Generated: ${new Date().toLocaleDateString(getActivePortalCountryProfile().locale)}</p>
     </div>
   </div>
   <div class="summary">
@@ -310,7 +307,7 @@ function KhataContent() {
     <div className="space-y-4 sm:space-y-5 animate-portal-in">
       <PortalPageHeader
         icon={<Users className="w-5 h-5" />}
-        title="Customer Khata & Credit"
+        title={portalCountry.code === "GH" ? "Customer Credit Accounts" : "Customer Khata & Credit"}
         subtitle="Track verified customer receivables, running ledgers, printable statements, and owner follow-up notes."
         actions={
           <PortalRefreshButton loading={loading} onClick={() => void fetchCustomers(true)} />
