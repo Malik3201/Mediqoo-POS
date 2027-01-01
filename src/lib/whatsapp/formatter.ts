@@ -405,7 +405,31 @@ export function evaluateAlertPreferenceAndThreshold(
     case "security.failed_pin_attempts":
       return prefs.security ? { allowed: true } : { allowed: false, reason: "pref_disabled:security" };
 
-    // Sales & Financial
+    // Day & Shift Operations
+    case "day.opened":
+      return prefs.dayOpened ? { allowed: true } : { allowed: false, reason: "pref_disabled:dayOpened" };
+
+    case "shift.closed":
+      return prefs.shiftClosed ? { allowed: true } : { allowed: false, reason: "pref_disabled:shiftClosed" };
+
+    case "drawer.closed":
+      return prefs.drawerClosed ? { allowed: true } : { allowed: false, reason: "pref_disabled:drawerClosed" };
+
+    case "drawer.movement":
+      return prefs.cashDrawerMovement
+        ? { allowed: true }
+        : { allowed: false, reason: "pref_disabled:cashDrawerMovement" };
+
+    // Sales, Purchases & Financial
+    case "purchase.received":
+      if (!prefs.largePurchaseReceived) {
+        return { allowed: false, reason: "pref_disabled:largePurchaseReceived" };
+      }
+      if (num("totalAmount") < Math.max(1, thresholds.largePurchaseAmount)) {
+        return { allowed: false, reason: "below_threshold:largePurchaseAmount" };
+      }
+      return { allowed: true };
+
     case "sale.large":
       if (!prefs.largeSales) return { allowed: false, reason: "pref_disabled:largeSales" };
       if (num("netSale") < Math.max(1, thresholds.largeSaleAmount)) {
@@ -506,6 +530,12 @@ export function isEventStale(eventType: WhatsAppAlertEventType, occurredAt: Date
   switch (eventType) {
     case "sync.main_disconnected":
       return ageMs > 2 * HOUR;
+    case "day.opened":
+    case "drawer.movement":
+      return ageMs > 24 * HOUR;
+    case "shift.closed":
+    case "drawer.closed":
+      return ageMs > 48 * HOUR;
     case "inventory.low_stock_summary":
     case "inventory.out_of_stock_summary":
     case "inventory.near_expiry_summary":
@@ -974,6 +1004,180 @@ export function formatWhatsAppAlertMessage(params: {
     }
 
     // =========================================================================
+    // Day, Shift & Cash Drawer Operations
+    // =========================================================================
+
+    case "day.opened": {
+      const openingBalance = num("openingCash");
+      const counter = str("drawerName", "Main Counter");
+      const openedBy = str("operator", "Operator");
+      const dateLabel = fmtDateLabel(p.businessDate, occurredAt, timezone);
+      const note = str("note");
+      const body = [
+        `Opening Balance: *${fmtMoney(openingBalance, currency)}*`,
+        `Counter: *${counter}*`,
+        `Opened By: *${openedBy}*`,
+        `Business Date: *${dateLabel}*`,
+        ...(note ? [`Note: _${note}_`] : []),
+      ];
+      return buildCard({
+        icon: "🟢",
+        heading: "Day / Counter Opened",
+        pharmacy,
+        subMeta: timeStr,
+        body,
+        footer: "_AivraSol Pharmacy POS_",
+      });
+    }
+
+    case "shift.closed": {
+      const shiftNum = Math.round(num("shiftNumber")) || 1;
+      const cashier = str("operatorName", "Cashier");
+      const drawer = str("drawerName", "Counter Drawer");
+      const startedLabel = p.startedAt ? fmtCompactDateTime(String(p.startedAt), timezone) : "";
+      const endedLabel = p.endedAt ? fmtCompactDateTime(String(p.endedAt), timezone) : timeStr;
+      const durationMin = Math.round(num("durationMinutes"));
+      const durationTag =
+        durationMin >= 60
+          ? `${Math.floor(durationMin / 60)}h ${durationMin % 60}m`
+          : durationMin > 0
+            ? `${durationMin}m`
+            : "";
+      const invCount = Math.round(num("invoiceCount"));
+      const billsTag = invCount > 0 ? ` _(${invCount} bill${invCount === 1 ? "" : "s"})_` : "";
+      const cashSales = num("cashSales");
+      const nonCashSales = num("cardSales") + num("walletSales") + num("creditSales");
+      const returns = num("returnTotal");
+      const expenses = num("cashExpenses");
+      const hasCount = p.countedCash !== undefined && p.countedCash !== null && Number.isFinite(Number(p.countedCash));
+      const counted = num("countedCash");
+      const expected = num("expectedCash");
+      const variance = num("cashVariance");
+      const handover = num("cashHandoverToSafe");
+      const carried = num("closingFloatCarried");
+      const varianceBadge =
+        !hasCount
+          ? ""
+          : Math.abs(variance) < 0.5
+            ? " ✅ _(Balanced)_"
+            : variance < 0
+              ? " 🔴 _(Shortage)_"
+              : " 🟡 _(Overage)_";
+      const note = str("closingNote");
+
+      const body = [
+        `Cashier: *${cashier}* · *${drawer}*`,
+        ...(startedLabel ? [`Timing: *${startedLabel} → ${endedLabel}*${durationTag ? ` _(${durationTag})_` : ""}`] : []),
+        "",
+        "*Sales & Returns*",
+        `• Net Sales: *${fmtMoney(num("netSales"), currency)}*${billsTag}`,
+        `• Cash: *${fmtMoney(cashSales, currency)}* · Non-Cash: *${fmtMoney(nonCashSales, currency)}*`,
+        ...(returns > 0 ? [`• Returns: *${fmtMoney(returns, currency)}*`] : []),
+        ...(expenses > 0 ? [`• Cash Expenses: *${fmtMoney(expenses, currency)}*`] : []),
+        "",
+        "*Cash Reconciliation*",
+        `• Opening Cash: *${fmtMoney(num("openingCash"), currency)}*`,
+        `• Expected Cash: *${fmtMoney(expected, currency)}*`,
+        ...(hasCount ? [`• Counted Cash: *${fmtMoney(counted, currency)}*`] : []),
+        ...(hasCount ? [`• Variance: *${fmtSignedMoney(variance, currency)}*${varianceBadge}`] : []),
+        ...(handover > 0 ? [`• Handover to Safe: *${fmtMoney(handover, currency)}*`] : []),
+        ...(carried > 0 ? [`• Left in Drawer: *${fmtMoney(carried, currency)}*`] : []),
+        ...(note ? [`Note: _${note}_`] : []),
+      ];
+
+      return buildCard({
+        icon: "👤",
+        heading: `Shift Closed — Shift #${shiftNum}`,
+        pharmacy,
+        subMeta: endedLabel,
+        body,
+        footer: `Closed by *${str("closedByName", cashier)}* · _AivraSol POS_`,
+      });
+    }
+
+    case "drawer.closed": {
+      const drawer = str("drawerName", "Counter Drawer");
+      const opening = num("openingCash");
+      const expected = num("expected");
+      const counted = num("counted");
+      const diff = num("difference");
+      const varianceBadge =
+        Math.abs(diff) < 0.5
+          ? " ✅ _(Balanced)_"
+          : diff < 0
+            ? " 🔴 _(Shortage)_"
+            : " 🟡 _(Overage)_";
+      const note = str("note");
+      const body = [
+        `Drawer: *${drawer}*`,
+        `• Opening: *${fmtMoney(opening, currency)}*`,
+        `• Expected: *${fmtMoney(expected, currency)}*`,
+        `• Counted: *${fmtMoney(counted, currency)}*`,
+        `• Variance: *${fmtSignedMoney(diff, currency)}*${varianceBadge}`,
+        ...(note ? [`Note: _${note}_`] : []),
+      ];
+      return buildCard({
+        icon: "🔒",
+        heading: "Cash Drawer Closed",
+        pharmacy,
+        subMeta: timeStr,
+        body,
+        footer: `Closed by *${str("operator", "Operator")}* · _AivraSol POS_`,
+      });
+    }
+
+    case "drawer.movement": {
+      const isIn = p.movementType === "cash_in";
+      const catLabel = str("categoryLabel", isIn ? "Cash In" : "Cash Out");
+      const ref = str("reference");
+      const reason = str("reason");
+      const body = [
+        `Type: *${isIn ? "Cash In" : "Cash Out"} — ${catLabel}*`,
+        `Amount: *${fmtMoney(Math.abs(num("amount")), currency)}*`,
+        `Drawer: *${str("drawerName", "Counter Drawer")}*`,
+        ...(reason ? [`Reason: _${reason}_`] : []),
+        ...(ref ? [`Ref: *${ref}*`] : []),
+        `By: *${str("operator", "Operator")}*`,
+      ];
+      return buildCard({
+        icon: isIn ? "💵" : "💼",
+        heading: "Cash Drawer Movement",
+        pharmacy,
+        subMeta: timeStr,
+        body,
+        footer: "💡 Review in *POS → Cashbook → Cash Drawer*.",
+      });
+    }
+
+    case "purchase.received": {
+      const itemCount = Math.round(num("itemCount"));
+      const itemsTag = itemCount > 0 ? ` _(${itemCount} item${itemCount === 1 ? "" : "s"})_` : "";
+      const paidNow = num("paidAmount");
+      const total = num("totalAmount");
+      const paySummary =
+        paidNow >= total - 0.5 && total > 0
+          ? "Paid in Full"
+          : paidNow > 0.5
+            ? `Partial (${fmtMoney(paidNow, currency)} paid)`
+            : "Credit (Payable)";
+      const body = [
+        `Supplier: *${str("supplierName", "Supplier")}*`,
+        `GRN: *${str("purchaseNumber", "—")}*`,
+        `Total Bill: *${fmtMoney(total, currency)}*${itemsTag}`,
+        `Payment: *${paySummary}*`,
+        `By: *${str("operator", "Admin")}*`,
+      ];
+      return buildCard({
+        icon: "🚚",
+        heading: "Purchase Stock Received",
+        pharmacy,
+        subMeta: timeStr,
+        body,
+        footer: "💡 Review in *POS → Purchases*.",
+      });
+    }
+
+    // =========================================================================
     // Business Summaries
     // =========================================================================
 
@@ -1031,9 +1235,11 @@ export function formatWhatsAppAlertMessage(params: {
         ...buildStockHealthLines(p),
       ];
 
+      const isAmendment = Boolean(p.isAmendment) || num("revision") > 1;
+      const revTag = isAmendment ? ` (Amended r${Math.max(2, Math.round(num("revision")))})` : "";
       return buildCard({
         icon: "📊",
-        heading: "Daily Business Summary",
+        heading: `Daily Business Summary${revTag}`,
         pharmacy,
         subMeta: dateLabel,
         body,

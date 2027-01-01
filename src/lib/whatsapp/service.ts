@@ -491,6 +491,7 @@ export async function saveWhatsAppSettings(params: {
       largeDiscountPct: cleanNum(t.largeDiscountPct, cur.largeDiscountPct, 1, 100),
       belowCostLossAmount: cleanNum(t.belowCostLossAmount, cur.belowCostLossAmount, 0, 100_000_000),
       largeReturnAmount: cleanNum(t.largeReturnAmount, cur.largeReturnAmount, 100, 100_000_000),
+      largePurchaseAmount: cleanNum(t.largePurchaseAmount, cur.largePurchaseAmount, 100, 100_000_000),
       largeCashAdjustmentAmount: cleanNum(t.largeCashAdjustmentAmount, cur.largeCashAdjustmentAmount, 100, 100_000_000),
       largeCustomerBalanceAdjustmentAmount: cleanNum(
         t.largeCustomerBalanceAdjustmentAmount,
@@ -1080,6 +1081,8 @@ export async function processAlertEventsBatch(params: {
     const referenceLabel =
       typeof rawEvent.payload?.invoiceNumber === "string"
         ? rawEvent.payload.invoiceNumber
+        : typeof rawEvent.payload?.purchaseNumber === "string"
+        ? rawEvent.payload.purchaseNumber
         : typeof rawEvent.payload?.returnNumber === "string"
         ? rawEvent.payload.returnNumber
         : typeof rawEvent.payload?.dateLabel === "string"

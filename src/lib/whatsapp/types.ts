@@ -18,11 +18,17 @@ export type WhatsAppAlertEventType =
   | "backup.restore_completed"
   | "terminal.authorization_changed"
   | "security.failed_pin_attempts"
+  // Day & Shift Operations
+  | "day.opened"
+  | "shift.closed"
+  | "drawer.closed"
+  | "drawer.movement"
   // Financial & Sales
   | "sale.large"
   | "sale.below_cost"
   | "sale.large_discount"
   | "sale.large_return"
+  | "purchase.received"
   | "cash.issue"
   | "cash.large_adjustment"
   | "customer.large_balance_adjustment"
@@ -89,10 +95,15 @@ export const DEFAULT_WHATSAPP_PREFERENCES: IWhatsAppAlertPreferences = {
   backupFailure: true,
   cashIssues: true,
   security: true,
+  dayOpened: true,
+  shiftClosed: true,
+  drawerClosed: false,
+  cashDrawerMovement: false,
   largeSales: true,
   largeDiscounts: true,
   belowCostSales: true,
   largeReturns: true,
+  largePurchaseReceived: false,
   largeCashAdjustment: true,
   largeCustomerBalanceAdjustment: true,
   largeSupplierPayment: true,
@@ -109,6 +120,7 @@ export const DEFAULT_WHATSAPP_THRESHOLDS: IWhatsAppAlertThresholds = {
   largeDiscountPct: 15,
   belowCostLossAmount: 1000,
   largeReturnAmount: 10000,
+  largePurchaseAmount: 50000,
   largeCashAdjustmentAmount: 5000,
   largeCustomerBalanceAdjustmentAmount: 10000,
   largeSupplierPaymentAmount: 50000,
@@ -190,10 +202,15 @@ export const ALL_VALID_ALERT_EVENT_TYPES = new Set<string>([
   "backup.restore_completed",
   "terminal.authorization_changed",
   "security.failed_pin_attempts",
+  "day.opened",
+  "shift.closed",
+  "drawer.closed",
+  "drawer.movement",
   "sale.large",
   "sale.below_cost",
   "sale.large_discount",
   "sale.large_return",
+  "purchase.received",
   "cash.issue",
   "cash.large_adjustment",
   "customer.large_balance_adjustment",

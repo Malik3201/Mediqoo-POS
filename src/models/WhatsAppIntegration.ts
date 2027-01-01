@@ -39,11 +39,17 @@ export interface IWhatsAppAlertPreferences {
   backupFailure: boolean;
   cashIssues: boolean;
   security: boolean;
-  // Sales
+  // Day & Shift Operations
+  dayOpened: boolean;
+  shiftClosed: boolean;
+  drawerClosed: boolean;
+  cashDrawerMovement: boolean;
+  // Sales & Purchases
   largeSales: boolean;
   largeDiscounts: boolean;
   belowCostSales: boolean;
   largeReturns: boolean;
+  largePurchaseReceived: boolean;
   // Financial
   largeCashAdjustment: boolean;
   largeCustomerBalanceAdjustment: boolean;
@@ -63,6 +69,7 @@ export interface IWhatsAppAlertThresholds {
   largeDiscountPct: number;
   belowCostLossAmount: number;
   largeReturnAmount: number;
+  largePurchaseAmount: number;
   largeCashAdjustmentAmount: number;
   largeCustomerBalanceAdjustmentAmount: number;
   largeSupplierPaymentAmount: number;
@@ -200,10 +207,15 @@ const WhatsAppIntegrationSchema = new Schema<IWhatsAppIntegration>(
       backupFailure: { type: Boolean, default: true },
       cashIssues: { type: Boolean, default: true },
       security: { type: Boolean, default: true },
+      dayOpened: { type: Boolean, default: true },
+      shiftClosed: { type: Boolean, default: true },
+      drawerClosed: { type: Boolean, default: false },
+      cashDrawerMovement: { type: Boolean, default: false },
       largeSales: { type: Boolean, default: true },
       largeDiscounts: { type: Boolean, default: true },
       belowCostSales: { type: Boolean, default: true },
       largeReturns: { type: Boolean, default: true },
+      largePurchaseReceived: { type: Boolean, default: false },
       largeCashAdjustment: { type: Boolean, default: true },
       largeCustomerBalanceAdjustment: { type: Boolean, default: true },
       largeSupplierPayment: { type: Boolean, default: true },
@@ -220,6 +232,7 @@ const WhatsAppIntegrationSchema = new Schema<IWhatsAppIntegration>(
       largeDiscountPct: { type: Number, default: 15 },
       belowCostLossAmount: { type: Number, default: 1000 },
       largeReturnAmount: { type: Number, default: 10000 },
+      largePurchaseAmount: { type: Number, default: 50000 },
       largeCashAdjustmentAmount: { type: Number, default: 5000 },
       largeCustomerBalanceAdjustmentAmount: { type: Number, default: 10000 },
       largeSupplierPaymentAmount: { type: Number, default: 50000 },
